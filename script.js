@@ -38,18 +38,27 @@ function pixelSprite(e, n = 16){
   }catch(err){ return e; }
 }
 
-// ---- Item icons (your art). emoji -> [animation name, file]. Missing files fall back to the pixel emoji. ----
+// ---- Item icons (your animated GIFs in "powerup & shop/").
+// emoji -> [animation name, file to try first, then fallbacks...]. If none load, the pixel emoji is shown. ----
 const ICONS = {
-  "✨":["gold","golden words.webp"], "🗡":["dmg30","30% damage.webp"], "🪓":["dmg15","15% damage.jpg"],
-  "⏱":["time","time.jpg"], "🔥":["fury","fury scroll.jpg"], "🧪":["potion","red potion.webp"],
-  "🎲":["mystery","mystery.png"], "❄":["freeze","freeze.avif"], "💣":["bomb","bomb.gif"],
-  "🛡":["shield","shield (powerup).jpg"], "💚":["heart","heart.gif"], "❤":["heart","heart.gif"]
+  "✨":["gold","golden words.gif","golden_words.gif","golden words.webp"],
+  "🗡":["dmg30","30% damage.gif","30__damage.gif","30% damage.webp"],
+  "🪓":["dmg15","15% damage.gif","15__damage.gif","15% damage.jpg"],
+  "⏱":["time","time.gif","time.jpg"],
+  "🔥":["fury","fury scroll.gif","fury_scroll.gif","fury scroll.jpg"],
+  "🧪":["potion","red potion.gif","red_potion.gif","red potion.webp"],
+  "🎲":["mystery","mystery.gif","mystery.png","golden_words.gif"],
+  "❄":["freeze","freeze.gif","freeze.avif"],
+  "💣":["bomb","bomb.gif"],
+  "🛡":["shield","shield (powerup).gif","shield__powerup_.gif","shield (powerup).jpg"],
+  "💚":["heart","heart.gif"], "❤":["heart","heart.gif"]
 };
 function sprite(e, n = 16){
   const ic = ICONS[e.replace(/\uFE0F/g, "")];
   if(!ic) return pixelSprite(e, n);
-  const alts = ["icons/", "powerups/", "shop/"].map(d => encodeURI(d + ic[1])).join("|");
-  return `<img class="spr" data-ico="${ic[0]}" src="${encodeURI(PATHS.icon + ic[1])}" data-alt="${alts}" alt="" onerror="icoErr(this,'${e}')">`;
+  const files = ic.slice(1), enc = f => encodeURI(PATHS.icon + f);
+  const alts = files.slice(1).map(enc).join("|");
+  return `<img class="spr" data-ico="${ic[0]}" src="${enc(files[0])}" data-alt="${alts}" alt="" onerror="icoErr(this,'${e}')">`;
 }
 function icoErr(img, e){
   if(img.dataset.alt){
@@ -219,9 +228,9 @@ function guardDown(){
 function bossSig(){
   const b = G.p[1];
   if(G.mode !== "single" || !b.boss) return "";
-  if(b.sig === "regrow"){ const h = Math.round(b.max * 0.04); b.hp = Math.min(b.max, b.hp + h); return `🌿 The Treant regrows +${h} HP.`; }
+  if(b.sig === "regrow"){ const h = Math.round(b.max * 0.04), before = b.hp; b.hp = Math.min(b.max, b.hp + h); if(b.hp > before) sigFx("regrow", b.hp - before); return `🌿 The Treant regrows +${h} HP.`; }
   if(b.sig === "flash" && b.rounds % 3 === 0){
-    const inp = $("i0"), r = G.round; inp.disabled = true;
+    const inp = $("i0"), r = G.round; inp.disabled = true; sigFx("flash");
     setTimeout(() => { if(G.round === r && !G.busy){ inp.disabled = false; inp.focus(); } }, 1200);
     return "❄️ Flash freeze! Your typing box is frozen for a moment.";
   }
@@ -255,7 +264,7 @@ const REALMS = [
    boss:"🐲 Lava Dragon", bossIcon:"🐲", bossGif:"lava dragon.gif",
    intro:"Rivers of lava light the path. The Lava Dragon burns the fourth Lost Word.",
    words:"lava ember flame magma ash volcano smoke inferno spark blaze".split(" ")},
-  {name:"Dark Castle", folder:"dark castle", icon:"🏰", color:"#6a4c93", bgImg:"dark castle.jpeg", bossImg:"boss_backgrounds/boss_dark castle.avif",
+  {name:"Dark Castle", folder:"dark castle", icon:"🏰", color:"#6a4c93", bgImg:"dark castle.jpg", bossImg:"boss_backgrounds/boss_dark castle.avif",
    enemies:["👻","🧟","🧛","🗿"], names:["Ghost","Zombie","Vampire","Gargoyle"], gifs:["ghost.gif","zombie.gif","vampire.gif","gargoyle.gif"],
    boss:"👑 Medieval King", bossIcon:"👑", bossGif:"medieval king.gif",
    intro:"The Medieval King, the true Word Thief, waits on his throne with the last Lost Word. End this.",
@@ -423,7 +432,7 @@ const HEROES = [
 
 function heroSelect(){
   showMap("Choose your hero", "Each hero begins the journey with a different advantage.",
-    HEROES.map(h => ({icon:h.icon, fig:heroFig(h.gif, h.icon), type:"shop", name:h.name, desc:h.desc, fn:() => { h.fn(G.p[0]); $("f0").innerHTML = heroFig(h.gif, h.icon); story(); }})), true);
+    HEROES.map(h => ({icon:h.icon, fig:heroFig(h.gif, h.icon), type:"shop", name:h.name, desc:h.desc, fn:() => { h.fn(G.p[0]); G.p[0].cls = h.name.toLowerCase(); $("f0").innerHTML = heroFig(h.gif, h.icon); story(); }})), true);
 }
 
 // Creates the next enemy (used by both Adventure and Endless)
@@ -444,7 +453,7 @@ function spawn(kind){
   const label = boss ? R.sigLabel : T.label;
   G.p[1] = e; $("n1").textContent = name + (label ? ` (${label})` : ""); $("pn1").classList.toggle("boss", boss);
   $("f1").innerHTML = enemyFig(R, boss ? R.bossGif : R.gifs[k], boss ? R.bossIcon : R.enemies[k]);
-  $("f1").classList.remove("dead"); play($("f1"), "enter");
+  $("f1").classList.remove("dead", "enraged"); play($("f1"), "enter");
   setScene(R, boss);
 }
 
@@ -462,6 +471,7 @@ function start(mode){
     p0.max += 10 * (U.hp || 0); p0.hp = p0.max;
     G.tbonus += 0.03 * (U.time || 0); G.coins += 10 * (U.gold || 0); G.dmgmult += 0.03 * (U.dmg || 0);
   }
+  if(mode !== "pvp") G.p[0].cls = "wizard";   // decides which attack animation plays (PvP keeps the original effects for now)
   $("n0").textContent = G.p[0].name; $("n1").textContent = G.p[1].name;
   $("f0").innerHTML = heroFig("wizard.gif", "🧙"); if(mode === "pvp") $("f1").innerHTML = heroFig("rogue.gif", "🥷", true);
   $("tbar").classList.toggle("enemy", mode !== "pvp"); $("tlabel").textContent = mode === "pvp" ? "TIME" : "ENEMY ATTACK";
@@ -504,6 +514,7 @@ function nextRound(){
   if(G.mode==="single" && G.p[1].sig) tip("sig_" + G.p[1].sig, G.p[1].sigTip);
   else if(G.mode==="single" && G.p[1].boss) tip("boss", "Bosses start with a shield and use power-ups. Your first hit may be blocked.");
   draw(); renderWords(); $("i0").focus();
+  if(G.rev && G.mode === "single" && G.p[1].sig === "curse") sigFx("curse");
   cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
 }
 
@@ -601,19 +612,187 @@ function pop(i, txt, cls){
   $("pn"+i).appendChild(el); setTimeout(() => el.remove(), 900);
 }
 
+// ---------- Attack effects ----------
+// att = who attacks (0 = you, 1 = enemy), tgt = who gets hit. Hero fires an orange orb, enemy fires a red shot,
+// both end in an impact burst. When you get hit the screen flashes red and the arena shakes.
+function attackFx(att, tgt, blocked){
+  const sc = $("scene"); if(!sc || !sc.animate) return;
+  const sr = sc.getBoundingClientRect(), k = (sr.width / sc.offsetWidth) || 1;
+  const pt = i => { const r = $("f"+i).getBoundingClientRect(); return {x:(r.left + r.width/2 - sr.left)/k, y:(r.top + r.height*0.55 - sr.top)/k}; };
+  const a = pt(att), t = pt(tgt), dir = att === 0 ? 1 : -1, cls = G.p[att].cls || "enemy";
+  const mk = (c, x, y) => { const e = document.createElement("div"); e.className = "fxo " + c;
+    if(x !== undefined){ e.style.left = x + "px"; e.style.top = y + "px"; } sc.appendChild(e); return e; };
+  const fin = (e, kf, opt) => { e.animate(kf, opt).onfinish = () => e.remove(); };
+  const at = (ms, fn) => setTimeout(fn, ms);
+  const spark = (c, x, y, size = 1, dur = 420) => { const e = mk(c, x, y);
+    fin(e, [{transform:`translate(-50%,-50%) scale(${.2*size})`, opacity:1},{transform:`translate(-50%,-50%) scale(${1.6*size}) rotate(25deg)`, opacity:0}], {duration:dur, easing:"steps(6)"}); };
+  // What happens when the attack arrives: an impact (or a shield ring if blocked), screen shake, red flash if you are hit
+  const land = kind => {
+    spark(blocked ? "block" : kind, t.x, t.y, kind === "blast" ? 1.2 : 1);
+    if(blocked) return;
+    sc.animate([{transform:"translate(0,0)"},{transform:"translate(-7px,3px)"},{transform:"translate(7px,-3px)"},{transform:"translate(0,0)"}], {duration:260});
+    if(tgt === 0){ const v = mk("vig"); fin(v, [{opacity:1},{opacity:0}], {duration:450}); }
+  };
+  const fly = (c, sx, sy, ex, ey, dur, spin, grow) => { const e = mk(c, sx, sy);
+    e.animate([{transform:"translate(-50%,-50%) scale(.5) rotate(0deg)"},{transform:`translate(calc(-50% + ${ex - sx}px), calc(-50% + ${ey - sy}px)) scale(${grow}) rotate(${spin}deg)`}],
+      {duration:dur, easing:"ease-in"}).onfinish = () => e.remove();
+    return e; };
+
+  if(cls === "wizard"){
+    // Fireball with a trail of embers, ends in an explosion
+    const sx = a.x + 50*dir, sy = a.y;
+    fly("fireball", sx, sy, t.x, t.y, 330, 360, 1.3);
+    for(let n = 1; n <= 6; n++) at(n*45, () => { const p = Math.pow(n*45/330, 1.7);
+      const e = mk("ember", sx + (t.x - sx)*p, sy + (t.y - sy)*p);
+      fin(e, [{transform:"translate(-50%,-50%) scale(1)", opacity:.9},{transform:`translate(-50%,${-50 + 40}%) scale(.2)`, opacity:0}], {duration:320}); });
+    at(330, () => land("blast"));
+  } else if(cls === "knight"){
+    // Two crossing sword slashes right on the target
+    const slash = (rot, dy) => { const e = mk("slash", t.x, t.y + dy);
+      fin(e, [{transform:`translate(-50%,-50%) rotate(${rot}deg) scaleX(.1)`, opacity:1},
+              {transform:`translate(-50%,-50%) rotate(${rot}deg) scaleX(1.1)`, opacity:1, offset:.45},
+              {transform:`translate(-50%,-50%) rotate(${rot}deg) scaleX(1.3)`, opacity:0}], {duration:280}); };
+    at(80, () => slash(-38, -6));
+    at(190, () => slash(38, 6));
+    at(230, () => land("spark"));
+  } else if(cls === "rogue"){
+    // Three spinning shurikens, thrown one after another
+    [-34, 0, 34].forEach((off, n) => at(n*90, () => {
+      const sx = a.x + 40*dir, sy = a.y + off*0.25, ey = t.y + off*0.6;
+      fly("star", sx, sy, t.x, ey, 280, 900*dir, 1);
+      at(280, () => { if(n < 2) spark(blocked ? "block" : "hitspark", t.x, ey, .7, 300); else land("hitspark"); });
+    }));
+  } else if(cls === "enemy" && G.p[att].sig){
+    // Boss attacks, one style per guardian
+    bossAttackFx(G.p[att].sig, {mk, fin, at, fly, land, a, t, dir, blocked, gy:($("f"+tgt).getBoundingClientRect().bottom - sr.top)/k - 8});
+  } else {
+    // Enemy attack (and PvP, unchanged): player 1 fires an orange orb, the other side fires a red shot
+    const sx = a.x + 50*dir, sy = a.y, hero = att === 0;
+    fly(hero ? "orb" : "eshot", sx, sy, t.x, t.y, 300, 0, 1.1);
+    at(300, () => land(hero ? "burst" : "claw"));
+  }
+}
+
+// ---------- Boss attacks: roots, sand, ice beam, fire breath, sword slash ----------
+function bossAttackFx(sig, c){
+  const {mk, fin, at, fly, land, a, t, dir} = c, rnd = m => (Math.random() - .5) * m;
+  if(sig === "regrow"){
+    // Elder Treant: thorned roots burst out of the ground under you
+    [-46, 0, 46].forEach((off, n) => at(n*80, () => {
+      const e = mk("vine", t.x + off, c.gy), r = off/3 + rnd(10);
+      fin(e, [{transform:`translate(-50%,-100%) rotate(${r}deg) scaleY(0)`, opacity:1},
+              {transform:`translate(-50%,-100%) rotate(${r}deg) scaleY(1)`, opacity:1, offset:.35},
+              {transform:`translate(-50%,-100%) rotate(${r + 8}deg) scaleY(1)`, opacity:1, offset:.7},
+              {transform:`translate(-50%,-100%) rotate(${r + 8}deg) scaleY(.9)`, opacity:0}], {duration:420, easing:"ease-out"});
+    }));
+    at(260, () => land("leafburst"));
+  } else if(sig === "curse"){
+    // Sand Pharaoh: a blast of sand
+    const sx = a.x + 50*dir, sy = a.y;
+    for(let n = 0; n < 16; n++) at(n*14, () => { const oy = rnd(40), e = mk("grain", sx, sy + oy);
+      fin(e, [{transform:"translate(-50%,-50%) scale(1)", opacity:1},
+              {transform:`translate(calc(-50% + ${t.x - sx + rnd(40)}px), calc(-50% + ${t.y - sy - oy + rnd(40)}px)) scale(1.6)`, opacity:.9}], {duration:270, easing:"ease-in"}); });
+    at(300, () => land("sandcloud"));
+  } else if(sig === "flash"){
+    // Frost Giant: an ice beam
+    const sx = a.x + 40*dir, sy = a.y - 10, dx = t.x - sx, dy = t.y - sy, ang = Math.atan2(dy, dx) * 180 / Math.PI;
+    const b = mk("beam", sx, sy); b.style.width = Math.hypot(dx, dy) + "px";
+    const tf = s => `translate(0,-50%) rotate(${ang}deg) scaleX(${s})`;
+    fin(b, [{transform:tf(0), opacity:1},{transform:tf(1), opacity:1, offset:.3},{transform:tf(1), opacity:1, offset:.75},{transform:tf(1), opacity:0}], {duration:420, easing:"ease-out"});
+    at(130, () => { land("icehit");
+      for(let n = 0; n < 7; n++){ const e = mk("shard", t.x + rnd(30), t.y + 20), r = rnd(160);
+        fin(e, [{transform:`translate(-50%,-100%) rotate(${r}deg) scale(.3)`, opacity:1},{transform:`translate(calc(-50% + ${rnd(120)}px), calc(-100% - ${30 + Math.random()*60}px)) rotate(${r + 120}deg) scale(1)`, opacity:0}], {duration:420}); } });
+  } else if(sig === "phase"){
+    // Lava Dragon: fire breath (longer and bigger once it is enraged)
+    const rage = G.p[1].enraged, n = rage ? 16 : 11, sx = a.x + 45*dir, sy = a.y - 20;
+    for(let i = 0; i < n; i++) at(i*22, () => { const e = mk("flame", sx, sy), ex = t.x + rnd(50), ey = t.y + rnd(60);
+      e.animate([{transform:"translate(-50%,-50%) scale(.4)", opacity:1},{transform:`translate(calc(-50% + ${ex - sx}px), calc(-50% + ${ey - sy}px)) scale(${rage ? 2.1 : 1.7})`, opacity:.85}],
+        {duration:300, easing:"ease-in"}).onfinish = () => e.remove(); });
+    at(300, () => land("blast"));
+  } else {
+    // Medieval King: two heavy sword slashes
+    const sl = (rot, dy, dl) => at(dl, () => { const e = mk("kslash", t.x, t.y + dy);
+      fin(e, [{transform:`translate(-50%,-50%) rotate(${rot}deg) scaleX(.1)`, opacity:1},
+              {transform:`translate(-50%,-50%) rotate(${rot}deg) scaleX(1.1)`, opacity:1, offset:.4},
+              {transform:`translate(-50%,-50%) rotate(${rot}deg) scaleX(1.25)`, opacity:0}], {duration:300}); });
+    sl(-30, -10, 60); sl(32, 10, 170);
+    at(200, () => land("spark"));
+  }
+}
+
+// ---------- Boss signature effects: regrowth, curse, flash freeze, dragon phase ----------
+function sigFx(kind, n){
+  const sc = $("scene"); if(!sc || !sc.animate) return;
+  const sr = sc.getBoundingClientRect(), k = (sr.width / sc.offsetWidth) || 1;
+  const box = i => { const r = $("f"+i).getBoundingClientRect(); return {x:(r.left + r.width/2 - sr.left)/k, y:(r.top + r.height*0.55 - sr.top)/k, bot:(r.bottom - sr.top)/k}; };
+  const mk = (c, x, y) => { const e = document.createElement("div"); e.className = "fxo " + c;
+    if(x !== undefined){ e.style.left = x + "px"; e.style.top = y + "px"; } sc.appendChild(e); return e; };
+  const fin = (e, kf, opt) => { e.animate(kf, opt).onfinish = () => e.remove(); };
+  const at = (ms, fn) => setTimeout(fn, ms), rnd = m => (Math.random() - .5) * m;
+  const b = box(1), h = box(0);
+  if(kind === "regrow"){
+    // Green glow, leaves rising off the Treant, and a +HP number
+    $("f1").animate([{filter:"drop-shadow(0 0 0 #7dff7a)"},{filter:"drop-shadow(0 0 18px #7dff7a) brightness(1.3)"},{filter:"drop-shadow(0 0 0 #7dff7a)"}], {duration:800});
+    for(let i = 0; i < 12; i++) at(i*60, () => { const e = mk("leafp", b.x + rnd(120), b.bot - 20 - Math.random()*40);
+      fin(e, [{transform:"translate(-50%,-50%) rotate(0deg)", opacity:1},{transform:`translate(calc(-50% + ${rnd(40)}px), calc(-50% - ${90 + Math.random()*70}px)) rotate(${rnd(360)}deg)`, opacity:0}], {duration:800}); });
+    pop(1, "+" + n, "heal");
+  } else if(kind === "curse"){
+    // Purple runes fly to you, a magic circle spins around you, and your word flips like a mirror
+    for(let i = 0; i < 7; i++) at(i*70, () => { const e = mk("rune", b.x, b.y);
+      fin(e, [{transform:"translate(-50%,-50%) rotate(45deg) scale(.5)", opacity:1},{transform:`translate(calc(-50% + ${h.x - b.x + rnd(60)}px), calc(-50% + ${h.y - b.y + rnd(60) - 30}px)) rotate(405deg) scale(1)`, opacity:.9}], {duration:380, easing:"ease-in"}); });
+    at(450, () => {
+      const r = mk("cursering", h.x, h.y - 20);
+      fin(r, [{transform:"translate(-50%,-50%) scale(.2) rotate(0deg)", opacity:1},{transform:"translate(-50%,-50%) scale(1.7) rotate(180deg)", opacity:0}], {duration:600});
+      const v = mk("vig purple"); fin(v, [{opacity:0},{opacity:1, offset:.25},{opacity:0}], {duration:700});
+      $("w0").animate([{transform:"scaleX(-1)"},{transform:"scaleX(1)"}], {duration:450, easing:"steps(5)"});
+    });
+    bigPop("CURSED!", "red");
+  } else if(kind === "flash"){
+    // Your typing box freezes over, ice crystals pop up around you, the screen edges frost
+    const tb = $("pn0").querySelector(".typebox"); tb.classList.add("frozen"); at(1250, () => tb.classList.remove("frozen"));
+    const v = mk("vig ice"); fin(v, [{opacity:0},{opacity:1, offset:.2},{opacity:0}], {duration:1200});
+    for(let i = 0; i < 8; i++) at(i*40, () => { const e = mk("shard", h.x + rnd(150), b.bot - 10 - Math.random()*30), r = rnd(40);
+      fin(e, [{transform:`translate(-50%,-100%) rotate(${r}deg) scaleY(0)`, opacity:1},{transform:`translate(-50%,-100%) rotate(${r}deg) scaleY(1.3)`, opacity:1, offset:.2},{transform:`translate(-50%,-100%) rotate(${r}deg) scaleY(1.3)`, opacity:1, offset:.8},{transform:`translate(-50%,-100%) rotate(${r}deg) scaleY(1.3)`, opacity:0}], {duration:1100}); });
+    bigPop("FLASH FREEZE!", "red");
+  } else if(kind === "phase"){
+    // Dragon roars: shockwave, red flash, embers, hard shake, and a red glow that stays on it
+    $("f1").classList.add("enraged");
+    const w = mk("shock", b.x, b.y); fin(w, [{transform:"translate(-50%,-50%) scale(.2)", opacity:1},{transform:"translate(-50%,-50%) scale(5)", opacity:0}], {duration:650, easing:"ease-out"});
+    const v = mk("vig rage"); fin(v, [{opacity:0},{opacity:1, offset:.2},{opacity:0}], {duration:700});
+    sc.animate([{transform:"translate(0,0)"},{transform:"translate(-10px,5px)"},{transform:"translate(10px,-5px)"},{transform:"translate(-8px,-4px)"},{transform:"translate(8px,4px)"},{transform:"translate(0,0)"}], {duration:500});
+    for(let i = 0; i < 14; i++) at(i*35, () => { const e = mk("ember", b.x + rnd(110), b.bot - 30);
+      fin(e, [{transform:"translate(-50%,-50%) scale(1.2)", opacity:1},{transform:`translate(calc(-50% + ${rnd(60)}px), calc(-50% - ${100 + Math.random()*100}px)) scale(.3)`, opacity:0}], {duration:700}); });
+  }
+}
+
+// Keep the message line inside its box: shrink the font until it fits
+function fitMsg(){
+  const m = $("msg"); let s = 28; m.style.fontSize = s + "px";
+  while(m.scrollHeight > m.clientHeight + 1 && s > 14){ s--; m.style.fontSize = s + "px"; }
+}
+new MutationObserver(fitMsg).observe($("msg"), {childList:true, characterData:true, subtree:true});
+
 function hurt(i, dmg){
   const p = G.p[i];
   if(i === 1 && p.guards > 0){
-    play($("f0"), "atk"); p.guards--; guardDown(); shieldBreak(1, true); G.lastBlock = "guard";
-    pop(i, "💂 guard blocked", "blk"); return 0;
+    play($("f0"), "atk"); p.guards--; G.lastBlock = "guard";
+    attackFx(0, 1, true);
+    setTimeout(() => { guardDown(); shieldBreak(1, true); pop(i, "💂 guard blocked", "blk"); }, 300);
+    return 0;
   }
   G.lastBlock = "shield";
   play($("f"+i), "hit"); play($("f"+(1-i)), "atk");
-  if(p.shield){ p.shield = false; shieldBreak(i, false); pop(i, "🛡️ blocked", "blk"); return 0; }
+  if(p.shield){
+    p.shield = false; attackFx(1-i, i, true);
+    setTimeout(() => { shieldBreak(i, false); pop(i, "🛡️ blocked", "blk"); }, 300);
+    return 0;
+  }
   p.hp = Math.max(0, p.hp - dmg);
   if(i === 1 && p.sig === "phase" && !p.enraged && p.hp > 0 && p.hp <= p.max / 2){
-    p.enraged = true; bigPop("DRAGON ENRAGED!", "red");
-  } pop(i, "−" + dmg, "dmg");
+    p.enraged = true; bigPop("DRAGON ENRAGED!", "red"); sigFx("phase");
+  }
+  attackFx(1-i, i, false);
+  setTimeout(() => pop(i, "−" + dmg, "dmg"), 300);
   return dmg;
 }
 
