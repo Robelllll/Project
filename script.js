@@ -175,6 +175,7 @@ function usePower(i, slot){
   const p = G.p[i], k = p.inv[slot];
   if(!k || p.locked) return;
   p.inv.splice(slot, 1);
+  const before = p.hp;
   let text = "";
   if(k==="heal"){ p.hp = Math.min(p.max, p.hp + 25); text = `${p.name} healed 25 HP! 💚` + (p.poison ? " Poison cured!" : ""); p.poison = 0; }
   if(k==="shield"){ p.shield = true; text = `${p.name} raised a shield! 🛡️`; }
@@ -188,6 +189,7 @@ function usePower(i, slot){
     }
   }
   $("msg").textContent = text; draw();
+  if(G.mode === "single" && (k === "heal" || k === "bomb" || k === "freeze")) powerFx(k, i, p.hp - before);
 }
 
 // Boss AI: sometimes uses its own power-up at the start of a round
@@ -554,21 +556,22 @@ function damage(acc, ratio){ return Math.round(acc * (8 + 14*ratio)) + Math.min(
 function submit(i){
   if(G.busy || G.p[i].locked) return;
   const secs = (performance.now()-G.tStart)/1000;
-  const {ok, acc} = grade(i), p = G.p[i];
+  const {ok, acc} = grade(i), p = G.p[i], typed = $("i"+i).value;
   p.chars += G.word.length; p.correct += ok; p.time += secs; p.words++;
   const ratio = Math.max(0, 1 - secs/G.tLimit);
 
-  if(acc < MIN_ACC){
+  // Solo modes: the word must be 100% correct to hit. Incomplete or wrong = the enemy attacks. (PvP keeps the old 60% rule.)
+  if(acc < (G.mode === "pvp" ? MIN_ACC : 1)){
     if(G.mode==="pvp"){
       p.locked = true; $("i"+i).disabled = true;
       $("msg").textContent = p.name + " fumbled the word!";
       if(G.p.every(q => q.locked)) endRound("Both fumbled. No damage.", null);
       return;
     }
-    return missSingle("Too many typos! The enemy strikes.");
+    return missSingle(typed.length < G.word.length ? "Word not finished! The enemy strikes." : "Wrong letters! The enemy strikes.");
   }
   let dmg = Math.round(damage(acc, ratio) * G.dmgmult);
-  if(p.bomb){ dmg *= 2; p.bomb = false; }
+  if(p.bomb){ dmg *= 2; p.bomb = false; p.bombHit = true; }
   if(p.fury > 0){ dmg *= 2; p.fury--; }
   if(G.rev) dmg = Math.round(dmg * 1.5);
   const perfect = acc === 1 && ratio >= 0.5;
@@ -626,12 +629,23 @@ function attackFx(att, tgt, blocked){
   const at = (ms, fn) => setTimeout(fn, ms);
   const spark = (c, x, y, size = 1, dur = 420) => { const e = mk(c, x, y);
     fin(e, [{transform:`translate(-50%,-50%) scale(${.2*size})`, opacity:1},{transform:`translate(-50%,-50%) scale(${1.6*size}) rotate(25deg)`, opacity:0}], {duration:dur, easing:"steps(6)"}); };
+  // A bomb-boosted hit ends in a big explosion
+  const bomb = G.mode === "single" && !!G.p[att].bombHit; G.p[att].bombHit = false;
+  const explode = () => {
+    const e = mk("bombblast", t.x, t.y);
+    fin(e, [{transform:"translate(-50%,-50%) scale(.2)", opacity:1},{transform:"translate(-50%,-50%) scale(1.4)", opacity:1, offset:.4},{transform:"translate(-50%,-50%) scale(1.9)", opacity:0}], {duration:600, easing:"steps(8)"});
+    for(let n = 0; n < 12; n++){ const d = mk("debris", t.x, t.y), ang = n/12*Math.PI*2 + Math.random(), dist = 80 + Math.random()*90;
+      fin(d, [{transform:"translate(-50%,-50%) scale(1)", opacity:1},{transform:`translate(calc(-50% + ${Math.cos(ang)*dist}px), calc(-50% + ${Math.sin(ang)*dist}px)) scale(.3) rotate(360deg)`, opacity:0}], {duration:550, easing:"ease-out"}); }
+    sc.animate([{transform:"translate(0,0)"},{transform:"translate(-12px,6px)"},{transform:"translate(12px,-6px)"},{transform:"translate(-9px,-5px)"},{transform:"translate(9px,5px)"},{transform:"translate(0,0)"}], {duration:450});
+    bigPop("BOOM!", "orange");
+  };
   // What happens when the attack arrives: an impact (or a shield ring if blocked), screen shake, red flash if you are hit
   const land = kind => {
     spark(blocked ? "block" : kind, t.x, t.y, kind === "blast" ? 1.2 : 1);
     if(blocked) return;
     sc.animate([{transform:"translate(0,0)"},{transform:"translate(-7px,3px)"},{transform:"translate(7px,-3px)"},{transform:"translate(0,0)"}], {duration:260});
     if(tgt === 0){ const v = mk("vig"); fin(v, [{opacity:1},{opacity:0}], {duration:450}); }
+    if(bomb) explode();
   };
   const fly = (c, sx, sy, ex, ey, dur, spin, grow) => { const e = mk(c, sx, sy);
     e.animate([{transform:"translate(-50%,-50%) scale(.5) rotate(0deg)"},{transform:`translate(calc(-50% + ${ex - sx}px), calc(-50% + ${ey - sy}px)) scale(${grow}) rotate(${spin}deg)`}],
@@ -670,6 +684,43 @@ function attackFx(att, tgt, blocked){
     const sx = a.x + 50*dir, sy = a.y, hero = att === 0;
     fly(hero ? "orb" : "eshot", sx, sy, t.x, t.y, 300, 0, 1.1);
     at(300, () => land(hero ? "burst" : "claw"));
+  }
+}
+
+// ---------- Power-up effects (solo modes): heal regen, bomb armed, freeze ----------
+function powerFx(kind, i, n){
+  const sc = $("scene"); if(!sc || !sc.animate) return;
+  const sr = sc.getBoundingClientRect(), k = (sr.width / sc.offsetWidth) || 1;
+  const r = $("f"+i).getBoundingClientRect(), h = {x:(r.left + r.width/2 - sr.left)/k, y:(r.top + r.height*0.5 - sr.top)/k, bot:(r.bottom - sr.top)/k};
+  const mk = (c, x, y) => { const e = document.createElement("div"); e.className = "fxo " + c;
+    if(x !== undefined){ e.style.left = x + "px"; e.style.top = y + "px"; } sc.appendChild(e); return e; };
+  const fin = (e, kf, opt) => { e.animate(kf, opt).onfinish = () => e.remove(); };
+  const at = (ms, fn) => setTimeout(fn, ms), rnd = m => (Math.random() - .5) * m;
+  const glow = col => $("f"+i).animate([{filter:`drop-shadow(0 0 0 ${col})`},{filter:`drop-shadow(0 0 20px ${col}) brightness(1.3)`},{filter:`drop-shadow(0 0 0 ${col})`}], {duration:900});
+  if(kind === "heal"){
+    // Green glow, a ring that rises from the feet, and plus signs floating up
+    glow("#7dff7a");
+    const ring = mk("healring", h.x, h.bot - 10);
+    fin(ring, [{transform:"translate(-50%,-50%) scale(.3)", opacity:1},{transform:"translate(-50%,-190%) scale(1.6)", opacity:0}], {duration:800, easing:"ease-out"});
+    for(let j = 0; j < 12; j++) at(j*60, () => { const e = mk("plus", h.x + rnd(110), h.bot - 20 - Math.random()*50);
+      fin(e, [{transform:"translate(-50%,-50%) scale(.6)", opacity:1},{transform:`translate(calc(-50% + ${rnd(30)}px), calc(-50% - ${90 + Math.random()*80}px)) scale(1.1)`, opacity:0}], {duration:900}); });
+    if(n > 0) pop(i, "+" + n, "heal");
+  } else if(kind === "bomb"){
+    // Orange flash and sparks as the fuse is lit. A bomb then floats over the hero until the next hit.
+    glow("#ff8a1a");
+    for(let j = 0; j < 10; j++){ const e = mk("fusespark", h.x, h.y - 50), a = j/10*Math.PI*2 + Math.random(), d = 50 + Math.random()*50;
+      fin(e, [{transform:"translate(-50%,-50%) scale(1)", opacity:1},{transform:`translate(calc(-50% + ${Math.cos(a)*d}px), calc(-50% + ${Math.sin(a)*d}px)) scale(.2)`, opacity:0}], {duration:500, easing:"ease-out"}); }
+    pop(i, "💣 ARMED", "blk");
+  } else if(kind === "freeze"){
+    // Snow falls over the arena, a big snowflake spins over the hero, and the enemy-attack bar frosts over
+    glow("#8fe0f0");
+    const v = mk("vig ice"); fin(v, [{opacity:0},{opacity:1, offset:.25},{opacity:0}], {duration:1000});
+    const fl = mk("flake", h.x, h.y - 40); fl.innerHTML = sprite("❄");
+    fin(fl, [{transform:"translate(-50%,-50%) scale(.2) rotate(0deg)", opacity:1},{transform:"translate(-50%,-50%) scale(1.4) rotate(180deg)", opacity:1, offset:.6},{transform:"translate(-50%,-50%) scale(1.8) rotate(240deg)", opacity:0}], {duration:900, easing:"ease-out"});
+    for(let j = 0; j < 18; j++) at(j*45, () => { const x = Math.random()*sc.offsetWidth, e = mk("snow", x, -8);
+      fin(e, [{transform:"translate(-50%,0)", opacity:1},{transform:`translate(calc(-50% + ${rnd(60)}px), ${220 + Math.random()*200}px)`, opacity:0}], {duration:900 + Math.random()*500}); });
+    const tb = $("tbar"); tb.classList.add("chilled"); at(1600, () => tb.classList.remove("chilled"));
+    pop(i, "❄ +4s", "blk");
   }
 }
 
@@ -829,6 +880,9 @@ function draw(){
     h.style.width = pct + "%";
     h.style.backgroundColor = pct > 50 ? "var(--ok)" : pct > 25 ? "var(--warn)" : "var(--bad)";
     $("t"+i).textContent = `${p.hp} / ${p.max} HP${p.shield ? " 🛡️" : ""}${p.bomb ? " 💣" : ""}${p.fury > 0 ? " 🔥" : ""}${p.rage ? " 💢" : ""}${p.poison > 0 ? " ☠️" : ""}`;
+    const fxEl = $("f"+i), mark = fxEl.querySelector(".armed");
+    if(G.mode === "single" && p.bomb && !mark) fxEl.insertAdjacentHTML("beforeend", `<span class="armed">${sprite("💣")}</span>`);
+    else if((!p.bomb || G.mode !== "single") && mark) mark.remove();
     $("inv"+i).innerHTML = p.inv.map((k,s) => `<button class="pw" data-i="${i}" data-s="${s}" title="${POWERS[k].name}">${sprite(POWERS[k].icon)}<small>${s+1}</small></button>`).join("");
   });
   $("score").textContent = G.score;
@@ -968,7 +1022,7 @@ if(typeof MutationObserver !== "undefined"){
 function howto(){
   try{ localStorage.setItem("keystrikeSeen", "1"); }catch(e){}
   $("howtoBox").innerHTML = `<h2>How to play</h2>
-    <p><b>Type the word</b> on your side before the bar runs out. Faster and cleaner typing deals more damage. Under 60% accuracy counts as a miss and the enemy strikes.</p>
+    <p><b>Type the word</b> on your side before the bar runs out. Faster and cleaner typing deals more damage. The word must be typed 100% correctly to hit. If it is incomplete or has a wrong letter, the enemy strikes (in PvP, under 60% counts as a miss).</p>
     <p><b>The red bar at the top is the enemy's attack.</b> Finish the word before it empties, or the enemy strikes. Each enemy has a trait: <b>Quick</b> gives you less time and hits softer, <b>Heavy</b> gives you more time but hits hard, <b>Venom</b> poisons you, <b>Drain</b> heals itself.</p>
     <p><b>Golden words</b> drop power-ups. Press <b>1, 2, 3</b> (or click) to use them: ❄️ Freeze adds time, 💣 Bomb doubles your next hit, 💚 Heal restores HP, 🛡️ Shield blocks a hit.</p>
     <p><b>Combos:</b> 5 hits in a row starts 🔥 Fury (double damage). A 100% accurate word finished fast is a ⭐ Perfect strike.</p>

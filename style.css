@@ -309,3 +309,18 @@ box-shadow:inset 0 0 22px #fff,0 0 14px #7fdcff;animation:frost 1.2s forwards}
 @keyframes frost{0%{opacity:0;transform:scale(1.1)}15%{opacity:1;transform:scale(1)}80%{opacity:1}100%{opacity:0}}
 .fx.enraged .fig{animation:ragepulse .7s steps(2) infinite alternate}
 @keyframes ragepulse{from{filter:drop-shadow(0 0 6px #ff3a1a) saturate(1.3)}to{filter:drop-shadow(0 0 16px #ff7a1a) saturate(1.7) brightness(1.15)}}
+
+/* ---- power-up effects ---- */
+.healring{width:120px;height:40px;border-radius:50%;border:5px solid #7dff7a;box-shadow:0 0 14px 4px rgba(125,255,122,.7),inset 0 0 12px rgba(125,255,122,.6)}
+.plus{width:20px;height:20px;background:linear-gradient(#7dff7a,#7dff7a) center/100% 7px no-repeat,linear-gradient(#7dff7a,#7dff7a) center/7px 100% no-repeat;filter:drop-shadow(0 0 4px #1a6a1a)}
+.fusespark{width:10px;height:10px;background:#ffd25a;box-shadow:0 0 8px 3px rgba(255,138,26,.9)}
+.armed{position:absolute;top:-6px;left:50%;transform:translateX(-50%);z-index:4;filter:drop-shadow(0 0 8px #ff8a1a);animation:armedbob 1s ease-in-out infinite}
+.fx .armed .spr{width:44px;height:44px;animation:none}
+@keyframes armedbob{50%{transform:translateX(-50%) translateY(-6px)}}
+.bombblast{width:230px;height:230px;border-radius:50%;background:radial-gradient(circle,#fff 8%,#ffe27a 20%,#ff8a1a 42%,#c4301a 62%,rgba(40,20,10,.8) 72%,transparent 75%);box-shadow:0 0 34px 14px rgba(255,100,20,.6)}
+.debris{width:12px;height:12px;background:#2b1810;border:2px solid #ff8a1a}
+.flake{width:80px;height:80px}
+.flake .spr{width:80px;height:80px}
+.snow{width:10px;height:10px;background:#fff;box-shadow:0 0 6px #bfefff}
+.tbar.chilled{border-color:#bfefff;box-shadow:0 0 18px 4px #8fe0f0}
+.tbar.chilled i{background:linear-gradient(90deg,#8fe0f0,#fff,#8fe0f0)!important}
