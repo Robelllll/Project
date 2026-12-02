@@ -324,3 +324,35 @@ box-shadow:inset 0 0 22px #fff,0 0 14px #7fdcff;animation:frost 1.2s forwards}
 .snow{width:10px;height:10px;background:#fff;box-shadow:0 0 6px #bfefff}
 .tbar.chilled{border-color:#bfefff;box-shadow:0 0 18px 4px #8fe0f0}
 .tbar.chilled i{background:linear-gradient(90deg,#8fe0f0,#fff,#8fe0f0)!important}
+
+/* ---- monster attacks ---- */
+.jaw{background:linear-gradient(#a82a2a 0 40%,var(--jc,#fff) 40%);clip-path:polygon(0 0,100% 0,100% 45%,90% 100%,80% 45%,70% 100%,60% 45%,50% 100%,40% 45%,30% 100%,20% 45%,10% 100%,0 45%)}
+.clawm{width:130px;height:130px;background:linear-gradient(115deg,transparent 30%,var(--cc,#ff4a3a) 32% 36%,transparent 38% 44%,var(--cc,#ff4a3a) 46% 50%,transparent 52% 58%,var(--cc,#ff4a3a) 60% 64%,transparent 66%);filter:drop-shadow(0 0 6px var(--cc,#ff4a3a))}
+.fang{width:14px;height:48px;background:#fff;clip-path:polygon(0 0,100% 0,50% 100%)}
+.drop{width:8px;height:12px;border-radius:50% 50% 50% 50%/30% 30% 70% 70%}
+.dust{width:36px;height:30px;border-radius:50%;background:rgba(220,200,160,.85)}
+.speed{width:60px;height:4px;background:linear-gradient(90deg,transparent,#fff)}
+.tusk{width:16px;height:60px;transform-origin:50% 100%;background:linear-gradient(90deg,#fff,#e8dcc0);clip-path:polygon(20% 100%,100% 100%,70% 0)}
+.gust{width:36px;height:80px;border-left:8px solid rgba(220,235,255,.9);border-radius:50%}
+.webball{width:34px;height:34px;border-radius:50%;background:repeating-conic-gradient(rgba(255,255,255,.95) 0 12deg,rgba(150,150,170,.5) 12deg 45deg);box-shadow:0 0 10px rgba(255,255,255,.7)}
+.webnet{width:150px;height:150px;border-radius:50%;background:repeating-conic-gradient(from 0deg,transparent 0 26deg,rgba(255,255,255,.95) 26deg 30deg),repeating-radial-gradient(circle,transparent 0 14px,rgba(255,255,255,.85) 14px 17px)}
+.strike{width:80px;height:10px;border-radius:5px;background:linear-gradient(90deg,transparent,#6fd04a,#2f7a1a)}
+.hoof{width:56px;height:62px;border-radius:40% 40% 10% 10%;background:#6b4423;border:4px solid #2b1810;box-shadow:inset 0 -16px 0 #2b1810}
+.fist{width:96px;height:96px;border-radius:25%;background:radial-gradient(circle,#ffb02a,#c4301a 55%,#3a1a10);border:5px solid #2b1810;box-shadow:0 0 22px 9px rgba(255,100,20,.7)}
+.flipper{width:34px;height:100px;transform-origin:50% 0;border-radius:50% 50% 40% 40%;background:#1c2b3a;border:3px solid #6aa8c8}
+.snowball{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,#d8eefc 60%,#a8cfe8)}
+.snowpuff{width:100px;height:100px;border-radius:50%;background:radial-gradient(circle,#fff 25%,rgba(220,240,255,.7) 55%,transparent 72%)}
+.flame.small{width:36px;height:36px}
+.lavarock{width:40px;height:40px;border-radius:38% 62% 45% 55%;background:radial-gradient(circle at 35% 35%,#ff9a2a,#5a2412 60%);border:3px solid #2b1810;box-shadow:0 0 14px 5px rgba(255,100,20,.7)}
+.scareface{width:110px;height:140px;border-radius:50% 50% 35% 35%/55% 55% 45% 45%;background:linear-gradient(#f4fbff,#b9c8dc);box-shadow:0 0 30px 10px rgba(190,220,255,.7)}
+.scareface::before{content:"";position:absolute;left:22%;top:30%;width:18%;height:22%;border-radius:50%;background:#101018;box-shadow:44px 0 0 #101018}
+.scareface::after{content:"";position:absolute;left:32%;top:62%;width:36%;height:26%;border-radius:50%;background:#101018}
+.wisp{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle,#fff,rgba(190,220,255,.6) 60%,transparent 72%)}
+.wingarc{width:130px;height:56px;background:#7b8696;border:0;clip-path:polygon(0 40%,15% 0,35% 30%,50% 0,65% 30%,85% 0,100% 40%,50% 100%)}
+.bitehit,.venomhit,.firehit,.webhit,.ghosthit{width:110px;height:110px;border-radius:50%;border:6px solid #ff5a3d;background:radial-gradient(circle,rgba(255,255,255,.9),rgba(255,90,60,.4) 60%,transparent)}
+.venomhit{border-color:#6fd04a;background:radial-gradient(circle,rgba(255,255,255,.9),rgba(110,210,70,.45) 60%,transparent)}
+.firehit{border-color:#ff8a1a;background:radial-gradient(circle,#fff6c0,rgba(255,130,30,.5) 60%,transparent)}
+.webhit{border-color:#fff;background:radial-gradient(circle,rgba(255,255,255,.9),rgba(200,200,220,.4) 60%,transparent)}
+.ghosthit{border-color:#bfe8ff;background:radial-gradient(circle,rgba(255,255,255,.9),rgba(150,190,255,.45) 60%,transparent)}
+.vig.ghost{box-shadow:inset 0 0 110px 40px rgba(170,200,255,.55)}
+.big.ghost{color:#bfe8ff}
