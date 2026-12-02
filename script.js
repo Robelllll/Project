@@ -66,7 +66,8 @@ function icoErr(img, e){
     if(parts.length) img.dataset.alt = parts.join("|"); else delete img.dataset.alt;
     img.src = a; return;
   }
-  img.outerHTML = pixelSprite(e);
+  const inline = img.classList.contains("emo");   // an emoji inside text must stay inline when the icon file is missing
+  img.outerHTML = inline ? pixelSprite(e).replace('class="spr"', 'class="emo"') : pixelSprite(e);
 }
 
 // Where your image files live. "" = same folder as index.html. Example: hero:"class/"
@@ -277,6 +278,14 @@ REALMS[1].phrases = ["the sun burns the sand","a mirage dances on the dunes","th
 REALMS[2].phrases = ["frost bites at the cold wind","the glacier groans and cracks","snow covers every footprint","ice sings in the dark cave"];
 REALMS[3].phrases = ["lava rivers light the cave","embers rise from the keep","the volcano roars awake","ash falls like gray snow"];
 REALMS[4].phrases = ["the king guards the last word","shadows walk the empty halls","the old castle never sleeps","break the curse and take the crown"];
+// Each realm has its own "weather" that hides letters (same rules as fog: first, last and every 3rd letter stay visible)
+Object.assign(REALMS[0], {wx:{key:"leaf", name:"LEAF STORM", icon:"🍃", msg:"🍃 Leaf storm! Whirling leaves hide some letters.", tip:"A leaf storm hides some letters until you type them. The first, last and every third letter stay visible."}});
+Object.assign(REALMS[1], {wx:{key:"sand", name:"SANDSTORM", icon:"🌪️", msg:"🌪️ Sandstorm! Blowing sand hides some letters.", tip:"A sandstorm hides some letters until you type them. The first, last and every third letter stay visible."}});
+Object.assign(REALMS[2], {wx:{key:"snow", name:"BLIZZARD", icon:"🌨️", msg:"🌨️ Blizzard! Driving snow hides some letters.", tip:"A blizzard hides some letters until you type them. The first, last and every third letter stay visible."}});
+Object.assign(REALMS[3], {wx:{key:"ash", name:"ASH CLOUD", icon:"🌋", msg:"🌋 Ash cloud! Falling ash hides some letters.", tip:"An ash cloud hides some letters until you type them. The first, last and every third letter stay visible."}});
+Object.assign(REALMS[4], {wx:{key:"fog", name:"FOG", icon:"🌫️", msg:"🌫️ Fog! Some letters are hidden.", tip:"Fog hides some letters until you type them. The first, last and every third letter stay visible."}});
+REALMS[3].bossScale = 1.40;   // the Lava Dragon is drawn bigger
+const curRealm = () => G.adv ? REALMS[G.realm] : REALMS[Math.floor((G.level - 1) / 5) % REALMS.length];
 // Enemy personalities (order matches each realm's enemy list)
 const TRAITS = {
   normal:{time:1, dmg:1, label:""},
@@ -299,7 +308,7 @@ Object.assign(REALMS[4], {easy:"king gate moat wall bell tower crown ghost bone 
 
 // Each realm's boss has its own signature ability
 Object.assign(REALMS[0], {sig:"regrow", sigLabel:"Regrowth", sigTip:"The Elder Treant regrows 4% of its HP every round. Don't drag the fight out."});
-Object.assign(REALMS[1], {sig:"curse", sigLabel:"Curse", sigTip:"The Sand Pharaoh curses your words: Mirror rounds (type it backwards) happen far more often. They give +50% damage."});
+Object.assign(REALMS[1], {sig:"curse", sigLabel:"Curse", sigTip:"The Sand Pharaoh curses your words: Mirror rounds (type the word BACKWARDS) happen far more often. They give +50% damage and +1.5 seconds."});
 Object.assign(REALMS[2], {sig:"flash", sigLabel:"Flash Freeze", sigTip:"The Frost Giant freezes your typing box for a moment every 3rd round. Use that time to get ready."});
 Object.assign(REALMS[3], {sig:"phase", sigLabel:"Dragonfire", sigTip:"The Lava Dragon becomes enraged at half HP: it gives you less time per word and hits harder."});
 Object.assign(REALMS[4], {sig:"guard", sigLabel:"Royal Guard", sigTip:"Every 3rd round a royal guard raises a shield around the Medieval King (2 at most). Each shield absorbs one of your hits, and each guard makes the King hit 25% harder."});
@@ -456,6 +465,7 @@ function spawn(kind){
   const label = boss ? R.sigLabel : T.label;
   G.p[1] = e; $("n1").textContent = name + (label ? ` (${label})` : ""); $("pn1").classList.toggle("boss", boss);
   $("f1").innerHTML = enemyFig(R, boss ? R.bossGif : R.gifs[k], boss ? R.bossIcon : R.enemies[k]);
+  $("f1").style.setProperty("--bs", boss ? (R.bossScale || 1) : 1);   // boss size multiplier (Lava Dragon is bigger)
   $("f1").classList.remove("dead", "enraged"); play($("f1"), "enter");
   setScene(R, boss);
 }
@@ -477,6 +487,7 @@ function start(mode){
     if(META.pack.length){ META.pack.forEach(k => p0.inv.push(k)); META.pack = []; saveMeta(); }   // Supplies are used up
   }
   if(mode !== "pvp") G.p[0].cls = "wizard";   // decides which attack animation plays (PvP keeps the original effects for now)
+  $(mode === "pvp" ? "game" : "scene").appendChild($("tip"));   // solo: the tip sits in the empty bottom-right of the arena so it never covers the message line
   $("n0").textContent = G.p[0].name; $("n1").textContent = G.p[1].name;
   $("f0").innerHTML = heroFig("wizard.gif", "🧙"); if(mode === "pvp") $("f1").innerHTML = heroFig("rogue.gif", "🥷", true);
   $("tbar").classList.toggle("enemy", mode !== "pvp"); $("tlabel").textContent = mode === "pvp" ? "TIME" : "ENEMY ATTACK";
@@ -503,26 +514,32 @@ function nextRound(){
   // Fog is rare: ~8% of words from level 3, ~40% on boss levels
   G.fog = G.mode==="single" && (G.p[1].boss ? Math.random() < 0.4 : G.level >= 3 && Math.random() < 0.08);
   // Mirror rounds: the word is shown normally, you type it backwards
-  G.rev = !G.fog && ((G.mode==="single" && G.level >= 2) || (G.mode==="pvp" && G.round >= 3)) && Math.random() < (G.mode==="single" && G.p[1].sig === "curse" ? 0.45 : 0.12);
-  if(G.rev) G.word = [...G.word].reverse().join("");
+  const cursed = G.mode === "single" && G.p[1].sig === "curse";
+  G.rev = (cursed || !G.fog) && ((G.mode==="single" && G.level >= 2) || (G.mode==="pvp" && G.round >= 3)) && Math.random() < (cursed ? 0.45 : 0.12);
+  if(G.rev) G.fog = false;   // the Pharaoh's curse always wins over fog
+  if(G.rev){ G.word = [...G.word].reverse().join(""); G.tLimit += 1.5; }   // mirror rounds get +1.5s to read the rule
   if(G.mode==="single" && G.p[1].boss){ const b = G.p[1]; b.rounds = (b.rounds||0) + 1; G.charging = b.rounds % (b.mega ? 3 : 4) === 0; }
   else G.charging = false;
   $("pn1").classList.toggle("charging", !!G.charging);
   const bm = G.mode==="single" && G.p[1].boss ? bossMove() : "";
   const sg = bossSig();
-  $("msg").textContent = [G.gold && "✨ Golden word! Finish it for a power-up.", G.fog && "🌫️ Fog! Some letters are hidden.", G.rev && "🔄 Mirror! Type it backwards for +50% damage.", G.charging && "⚠️ SLAM incoming! Finish fast to interrupt it.", sg, bm].filter(Boolean).join(" ");
+  $("msg").textContent = [G.gold && "✨ Golden word! Finish it for a power-up.", G.fog && curRealm().wx.msg, G.rev && (G.mode === "single" && G.p[1].sig === "curse" ? "🏺 The Pharaoh cursed your word! Type it BACKWARDS (+50% damage, +1.5s)." : "🔄 Mirror! Type it BACKWARDS (+50% damage, +1.5s)."), G.charging && "⚠️ SLAM incoming! Finish fast to interrupt it.", sg, bm].filter(Boolean).join(" ");
   if(G.charging){ bigPop("SLAM INCOMING!", "red"); tip("slam", "A boss slam is coming. Finish the word quickly to interrupt it, or it hits hard."); }
+  else if(G.rev && !(G.mode === "single" && G.p[1].sig === "curse")) bigPop("MIRROR!", "purple");
   else if(G.gold) bigPop("GOLDEN WORD!", "gold");
+  else if(G.fog) bigPop(curRealm().wx.name + "!", "fog " + curRealm().wx.key);
   if(G.gold) tip("gold", "Golden words drop a power-up. Press 1, 2 or 3 (or click it) to use one.");
-  if(G.rev) tip("rev", "Mirror round: the word is shown normally, but you type it backwards for +50% damage.");
-  if(G.fog) tip("fog", "Fog hides some letters until you type them. The first, last and every third letter stay visible.");
-  if(G.mode==="single" && G.p[1].sig) tip("sig_" + G.p[1].sig, G.p[1].sigTip);
+  if(G.rev) tip("rev2", "Mirror round: type the word BACKWARDS, from its LAST letter to its FIRST. The next letter to type is highlighted. You get +50% damage and +1.5 seconds.");
+  if(G.fog) tip("wx_" + curRealm().wx.key, curRealm().wx.tip);
+  if(G.mode==="single" && G.p[1].sig) tip((G.p[1].sig === "curse" ? "sig2_" : "sig_") + G.p[1].sig, G.p[1].sigTip);
   else if(G.mode==="single" && G.p[1].boss) tip("boss", "Bosses start with a shield and use power-ups. Your first hit may be blocked.");
   draw(); renderWords(); $("i0").focus();
   if(G.rev && G.mode === "single" && G.p[1].sig === "curse") sigFx("curse");
+  if(G.mode === "single"){ if(G.gold) roundFx("gold"); if(G.fog) roundFx("fog", curRealm().wx.key); }
   cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
 }
 
+const WXK = () => G.mode === "single" ? curRealm().wx.key : "fog", WXN = () => G.mode === "single" ? curRealm().wx.name : "FOG", WXI = () => G.mode === "single" ? curRealm().wx.icon : "🌫️";
 function renderWords(){
   const targets = G.mode==="pvp" ? [0,1] : [0];
   [0,1].forEach(i => {
@@ -531,11 +548,24 @@ function renderWords(){
     const typed = $("i"+i).value;
     el.innerHTML = Array.from(G.word, (_, d) => {
       const n = G.word.length, k = G.rev ? n-1-d : d, ch = G.word[k];
-      const cls = k >= typed.length ? "n" : typed[k] === ch ? "c" : "x";
+      const cls = (k >= typed.length ? "n" : typed[k] === ch ? "c" : "x") + (G.rev && k === typed.length ? " nx" : "");
       const hide = G.fog && k >= typed.length && ch !== " " && k !== 0 && k !== n-1 && k % 3 !== 0;   // fog still shows the first and last letter and every 3rd letter
-      return `<span class="${cls}">${ch === " " ? "&nbsp;" : hide ? "•" : ch}</span>`;
+      return `<span class="${cls}${hide ? " fg" : ""}">${ch === " " ? "&nbsp;" : hide ? "•" : ch}</span>`;
     }).join("");
     el.classList.toggle("gold", !!G.gold);
+    // Banners above the typing box say what kind of word this is (mirror, golden, fog). They slide in once per round.
+    const box = el.parentNode, curse = G.mode === "single" && G.p[1].sig === "curse";
+    const rules = [G.rev && ["rev", curse ? "🏺 CURSED! Type it BACKWARDS" : "🔄 MIRROR! Type it BACKWARDS"],
+                   G.gold && ["gold", "✨ GOLDEN! Finish it for a power-up"],
+                   G.fog && ["fog wx-" + WXK(), WXI() + " " + WXN() + "! Some letters are hidden"]].filter(Boolean);
+    box.classList.toggle("rev", !!G.rev); box.classList.toggle("goldbox", !!G.gold); box.classList.toggle("fogbox", !!G.fog);
+    ["leaf","sand","snow","ash","fog"].forEach(k => box.classList.toggle("wx-" + k, !!G.fog && WXK() === k));
+    const key = rules.map(r => r[1]).join("|") + "#" + G.round;
+    if(box._rk !== key){
+      box._rk = key;
+      let rb = box.querySelector(".rules"); if(!rb){ rb = document.createElement("div"); rb.className = "rules"; box.appendChild(rb); }
+      rb.innerHTML = rules.map(r => `<div class="rulebar ${r[0]}">${r[1]}</div>`).join("");
+    }
   });
 }
 
@@ -914,6 +944,56 @@ function enemyAttackFx(type, c){
   }
 }
 
+// ---------- Golden word and fog effects (solo) ----------
+function roundFx(kind, key){
+  const sc = $("scene"); if(!sc || !sc.animate) return;
+  const sr = sc.getBoundingClientRect(), k = (sr.width / sc.offsetWidth) || 1;
+  const r = $("w0").getBoundingClientRect(), x0 = (r.left - sr.left)/k, w = r.width/k, y0 = (r.top - sr.top)/k;
+  const mk = (c, x, y) => { const e = document.createElement("div"); e.className = "fxo " + c; e.style.left = x + "px"; e.style.top = y + "px"; sc.appendChild(e); return e; };
+  const fin = (e, kf, opt) => { e.animate(kf, opt).onfinish = () => e.remove(); };
+  const at = (ms, fn) => setTimeout(fn, ms), rnd = m => (Math.random() - .5) * m;
+  if(kind === "gold"){
+    // A golden flash over the word and sparkles rising off it
+    const f = mk("goldflash", x0 + w/2, y0 + 20); fin(f, [{transform:"translate(-50%,-50%) scaleX(.2)", opacity:1},{transform:"translate(-50%,-50%) scaleX(1)", opacity:.9, offset:.4},{transform:"translate(-50%,-50%) scaleX(1.1)", opacity:0}], {duration:700, easing:"ease-out"});
+    for(let i = 0; i < 14; i++) at(i*45, () => { const e = mk("sparkle", x0 + Math.random()*w, y0 + 20 + rnd(20));
+      fin(e, [{transform:"translate(-50%,-50%) scale(.3) rotate(0deg)", opacity:1},{transform:`translate(calc(-50% + ${rnd(40)}px), calc(-50% - ${50 + Math.random()*70}px)) scale(1) rotate(180deg)`, opacity:0}], {duration:800}); });
+  } else if(kind === "fog"){
+    const W = sc.offsetWidth, H = sc.offsetHeight;
+    const haze = (c, dur, peak) => { const h = mk("haze " + c, 0, 0); fin(h, [{opacity:0},{opacity:peak, offset:.25},{opacity:peak, offset:.7},{opacity:0}], {duration:dur}); };
+    if(key === "sand"){
+      // Sandstorm: a tan haze, streaks of sand racing across, and big sand clouds blowing past
+      haze("sand", 2200, .55);
+      for(let i = 0; i < 28; i++) at(i*55, () => { const e = mk("sandstreak", W + 100, Math.random()*H);
+        fin(e, [{transform:"translate(0,-50%)", opacity:.9},{transform:`translate(${-(W + 400)}px,${rnd(60)}px)`, opacity:.5}], {duration:500 + Math.random()*350, easing:"linear"}); });
+      for(let i = 0; i < 4; i++) at(i*300, () => { const e = mk("sandcloud", W + 120, 100 + Math.random()*(H - 250));
+        fin(e, [{transform:"translate(0,-50%) scale(1.4)", opacity:.9},{transform:`translate(${-(W + 400)}px,-50%) scale(2)`, opacity:.5}], {duration:1500, easing:"linear"}); });
+    } else if(key === "leaf"){
+      // Leaf storm: leaves whirl down across the arena
+      haze("leaf", 2200, .3);
+      for(let i = 0; i < 24; i++) at(i*70, () => { const d = rnd(180), e = mk("leafbig", Math.random()*W, -20); e.style.filter = `hue-rotate(${Math.floor(Math.random()*70) - 20}deg)`;
+        fin(e, [{transform:"translate(-50%,0) rotate(0deg)", opacity:1},{transform:`translate(calc(-50% + ${d}px),${H*.35}px) rotate(260deg)`, opacity:1, offset:.35},{transform:`translate(calc(-50% - ${d}px),${H*.7}px) rotate(520deg)`, opacity:1, offset:.7},{transform:`translate(calc(-50% + ${d/2}px),${H + 30}px) rotate(780deg)`, opacity:0}], {duration:1700 + Math.random()*600}); });
+    } else if(key === "snow"){
+      // Blizzard: a white-out haze and snow driving sideways
+      haze("snow", 2200, .6);
+      for(let i = 0; i < 46; i++) at(i*40, () => { const e = mk("snow", Math.random()*(W + 300), -10); const z = .8 + Math.random()*1.6;
+        fin(e, [{transform:`translate(0,0) scale(${z})`, opacity:1},{transform:`translate(${-W*.6}px,${H + 30}px) scale(${z})`, opacity:.6}], {duration:650 + Math.random()*400, easing:"linear"}); });
+    } else if(key === "ash"){
+      // Ash cloud: dark smoke drifting by, grey ash falling, a few embers
+      haze("ash", 2400, .5);
+      for(let i = 0; i < 5; i++) at(i*250, () => { const e = mk("ashcloud", W + 100, 80 + Math.random()*(H - 260));
+        fin(e, [{transform:"translate(0,-50%) scale(1)", opacity:.9},{transform:`translate(${-(W + 350)}px,-50%) scale(1.5)`, opacity:.4}], {duration:1800, easing:"linear"}); });
+      for(let i = 0; i < 26; i++) at(i*60, () => { const e = mk("ashflake", Math.random()*W, -10), d = rnd(80);
+        fin(e, [{transform:"translate(0,0)", opacity:.9},{transform:`translate(${d}px,${H + 20}px) rotate(300deg)`, opacity:.5}], {duration:1400 + Math.random()*700}); });
+      for(let i = 0; i < 8; i++) at(i*150, () => { const e = mk("ember", Math.random()*W, H - 30);
+        fin(e, [{transform:"translate(-50%,-50%) scale(1)", opacity:1},{transform:`translate(${rnd(60)}px,${-120 - Math.random()*120}px) scale(.3)`, opacity:0}], {duration:900}); });
+    } else {
+      // Fog: mist rolls across the whole arena
+      for(let i = 0; i < 7; i++) at(i*120, () => { const y = 80 + Math.random()*(H - 200), e = mk("mist", -80, y);
+        fin(e, [{transform:"translate(0,-50%) scale(1)", opacity:0},{opacity:.85, offset:.3},{transform:`translate(${W + 160}px,-50%) scale(1.3)`, opacity:0}], {duration:1900 + Math.random()*500}); });
+    }
+  }
+}
+
 // ---------- Boss attacks: roots, sand, ice beam, fire breath, sword slash ----------
 function bossAttackFx(sig, c){
   const {mk, fin, at, fly, land, a, t, dir} = c, rnd = m => (Math.random() - .5) * m;
@@ -985,9 +1065,9 @@ function sigFx(kind, n){
       const r = mk("cursering", h.x, h.y - 20);
       fin(r, [{transform:"translate(-50%,-50%) scale(.2) rotate(0deg)", opacity:1},{transform:"translate(-50%,-50%) scale(1.7) rotate(180deg)", opacity:0}], {duration:600});
       const v = mk("vig purple"); fin(v, [{opacity:0},{opacity:1, offset:.25},{opacity:0}], {duration:700});
-      $("w0").animate([{transform:"scaleX(-1)"},{transform:"scaleX(1)"}], {duration:450, easing:"steps(5)"});
+      $("w0").animate([{transform:"scaleX(-1)"},{transform:"scaleX(1)"}], {duration:450, easing:"steps(5)"});   // the word flips like a mirror (the banner is a separate element, so it is not affected)
     });
-    bigPop("CURSED!", "red");
+    bigPop("CURSED!", "purple low");   // sits lower than the round's own pop-ups so they never overlap
   } else if(kind === "flash"){
     // Your typing box freezes over, ice crystals pop up around you, the screen edges frost
     const tb = $("pn0").querySelector(".typebox"); tb.classList.add("frozen"); at(1250, () => tb.classList.remove("frozen"));
@@ -1216,7 +1296,7 @@ function howto(){
     <p><b>The red bar at the top is the enemy's attack.</b> Finish the word before it empties, or the enemy strikes. Each enemy has a trait: <b>Quick</b> gives you less time and hits softer, <b>Heavy</b> gives you more time but hits hard, <b>Venom</b> poisons you, <b>Drain</b> heals itself.</p>
     <p><b>Golden words</b> drop power-ups. Press <b>1, 2, 3</b> (or click) to use them: ❄️ Freeze adds time, 💣 Bomb doubles your next hit, 💚 Heal restores HP, 🛡️ Shield blocks a hit.</p>
     <p><b>Combos:</b> 5 hits in a row starts 🔥 Fury (double damage). A 100% accurate word finished fast is a ⭐ Perfect strike.</p>
-    <p><b>Twists:</b> 🔄 Mirror words must be typed backwards for bonus damage. 🌫️ Fog hides some of the letters.</p>
+    <p><b>Twists:</b> 🔄 Mirror rounds: a purple banner appears and you must type the word BACKWARDS, from its last letter to its first. The next letter is highlighted, and you get +50% damage and +1.5 seconds. 🌫️ Weather hides some of the letters: leaf storm, sandstorm, blizzard, ash cloud or fog, depending on the realm.</p>
     <p><b>Bosses</b> start with a shield, use power-ups, and each has a signature ability: the Treant regrows, the Pharaoh curses your words, the Frost Giant freezes your typing box, the Lava Dragon enrages at half HP, and the King's guards raise shields around him. When you see ⚠️ SLAM, finish the word fast to interrupt it.</p>
     <p><b>Adventure:</b> pick a hero, choose your path (fight, elite, campfire, chest, shop), beat each realm's guardian and win back all 5 Lost Words. Finished runs earn Glory to spend in the Training Hall: perks, one-run Supplies, and (once every perk is maxed) Mastery ranks that keep making you stronger.</p>
     <button id="hwBack">Got it</button>`;

@@ -382,3 +382,64 @@ box-shadow:inset 0 0 22px #fff,0 0 14px #7fdcff;animation:frost 1.2s forwards}
 .tongue::before{content:"";position:absolute;left:-10px;top:-6px;width:12px;height:18px;border-left:5px solid #d8404a;border-radius:50% 0 0 50%}
 .saliva{width:3px;height:34px;transform-origin:50% 0;background:linear-gradient(#cfe890,rgba(207,232,144,.2))}
 .debris.stone{background:#8a93a2;border-color:#3a414c}
+
+/* ---- Mirror / curse rounds: clear banner and highlighted next letter ---- */
+.rulebar{position:absolute;left:-4px;right:-4px;top:-26px;padding:3px 4px;font:400 10px/1.4 var(--px);color:#fff;background:#6a3a9a;border:3px solid var(--ink);text-align:center;z-index:6;box-shadow:0 3px 0 rgba(0,0,0,.4)}
+.typebox.rev{border-color:#6a3a9a;box-shadow:inset -3px -3px 0 #c9a8ff,0 0 14px 3px #8a4cc0}
+.word .n.nx,.word.gold .n.nx{background:#e8d8ff;color:#4a1a7a;outline:3px solid #8a4cc0;animation:nxb .5s steps(2) infinite}
+@keyframes nxb{50%{outline-color:#fff}}
+.big.purple{color:#c58cff}
+.big.low{top:60%}
+
+.rulebar{white-space:nowrap}
+#scene #tip{left:auto;right:18px;bottom:18px;transform:none;width:410px;max-width:410px;margin:0;font-size:17px;pointer-events:none}
+
+/* ---- stacked banners: mirror, golden, fog ---- */
+.rules{position:absolute;left:-4px;right:-4px;bottom:100%;margin-bottom:2px;display:flex;flex-direction:column;gap:2px;z-index:6;pointer-events:none}
+.rules .rulebar{position:static;white-space:nowrap;overflow:hidden;animation:rbin .35s steps(4)}
+.rulebar.rev{background:#6a3a9a;color:#fff}
+.rulebar.gold{background:#e8b030;color:#2b1810;background-image:linear-gradient(100deg,transparent 40%,rgba(255,255,255,.7) 50%,transparent 60%);background-size:250% 100%;animation:rbin .35s steps(4),shine 1.6s linear infinite}
+.rulebar.fog{background:#5d7488;color:#eef6ff;background-image:linear-gradient(90deg,rgba(255,255,255,.25),transparent 40%,rgba(255,255,255,.25) 80%,transparent);background-size:200% 100%;animation:rbin .35s steps(4),mistbar 3s linear infinite}
+@keyframes rbin{from{transform:translateY(10px) scale(.92);opacity:0}}
+@keyframes shine{from{background-position:200% 0}to{background-position:-100% 0}}
+@keyframes mistbar{to{background-position:-200% 0}}
+.typebox.goldbox{border-color:#c98a10;animation:goldglow 1.2s ease-in-out infinite}
+@keyframes goldglow{50%{box-shadow:inset -3px -3px 0 var(--shade),0 0 16px 4px rgba(255,200,60,.9)}}
+.typebox.rev.goldbox{animation:none;box-shadow:inset -3px -3px 0 #c9a8ff,0 0 14px 3px #8a4cc0}
+.typebox.fogbox::after{content:"";position:absolute;left:0;right:0;top:0;bottom:50%;pointer-events:none;background:radial-gradient(ellipse at 20% 50%,rgba(255,255,255,.55),transparent 60%),radial-gradient(ellipse at 70% 40%,rgba(255,255,255,.45),transparent 55%);background-size:200% 100%;animation:fogdrift 5s linear infinite}
+@keyframes fogdrift{to{background-position:-200% 0}}
+.word .fg{color:#7d8ea0;animation:fgflick 1s steps(2) infinite}
+@keyframes fgflick{50%{opacity:.45}}
+.goldflash{width:260px;height:44px;border-radius:50%;background:radial-gradient(ellipse,rgba(255,240,150,.95),rgba(255,190,50,.5) 55%,transparent 72%)}
+.sparkle{width:16px;height:16px;background:#ffe27a;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);filter:drop-shadow(0 0 4px #ffb02a)}
+.mist{width:300px;height:110px;border-radius:50%;background:radial-gradient(ellipse,rgba(235,245,255,.75),rgba(200,220,240,.35) 55%,transparent 72%)}
+.big.fog{color:#dbe8f5}
+
+/* ---- bigger Lava Dragon ---- */
+#f1 .fig:not(.guard){height:calc(200px * var(--bs,1))}
+
+/* ---- realm weather (same hidden-letter rules as fog) ---- */
+.haze{pointer-events:none}
+.haze.sand{background:linear-gradient(90deg,rgba(210,165,90,.2),rgba(225,185,110,.75))}
+.haze.leaf{background:radial-gradient(circle,transparent 40%,rgba(40,100,40,.6))}
+.haze.snow{background:linear-gradient(120deg,rgba(255,255,255,.85),rgba(210,235,255,.6))}
+.haze.ash{background:radial-gradient(circle,rgba(60,55,60,.55),rgba(25,20,22,.85))}
+.sandstreak{width:130px;height:4px;border-radius:2px;background:linear-gradient(90deg,transparent,#f0d090 40%,#d8b060)}
+.leafbig{width:26px;height:26px;background:#6fb83a;border:3px solid #2a4d17;border-radius:0 80% 0 80%}
+.ashcloud{width:280px;height:120px;border-radius:50%;background:radial-gradient(ellipse,rgba(85,80,88,.85),rgba(50,45,52,.5) 55%,transparent 72%)}
+.ashflake{width:8px;height:8px;background:#8a8690;border-radius:30%}
+.rulebar.fog.wx-sand{background-color:#a8741a;color:#fff7dc}
+.rulebar.fog.wx-leaf{background-color:#3f6b4f;color:#eaffe0}
+.rulebar.fog.wx-snow{background-color:#4a8fb0;color:#fff}
+.rulebar.fog.wx-ash{background-color:#4a4850;color:#ffe9d0}
+.typebox.wx-sand::after{background:repeating-linear-gradient(100deg,rgba(210,165,90,.6) 0 10px,rgba(210,165,90,.15) 10px 24px);background-size:200% 100%;animation:fogdrift 1.1s linear infinite}
+.typebox.wx-leaf::after{background:radial-gradient(circle at 20% 50%,rgba(70,140,60,.6) 0 14%,transparent 15%),radial-gradient(circle at 60% 40%,rgba(90,160,60,.55) 0 12%,transparent 13%),radial-gradient(circle at 85% 60%,rgba(60,120,50,.55) 0 13%,transparent 14%);background-size:200% 100%;animation:fogdrift 4s linear infinite}
+.typebox.wx-snow::after{background:radial-gradient(circle,#fff 0 2px,transparent 3px) 0 0/14px 14px,rgba(220,240,255,.45);animation:snowdrift .7s linear infinite}
+@keyframes snowdrift{to{background-position:-28px 28px,0 0}}
+.typebox.wx-ash::after{background:radial-gradient(ellipse at 30% 50%,rgba(70,70,80,.65),transparent 60%),radial-gradient(ellipse at 75% 40%,rgba(50,45,55,.6),transparent 55%);background-size:200% 100%;animation:fogdrift 6s linear infinite}
+.typebox.wx-sand .word .fg{color:#b08850}
+.typebox.wx-leaf .word .fg{color:#5f8a4a}
+.typebox.wx-snow .word .fg{color:#8fc4de}
+.typebox.wx-ash .word .fg{color:#777}
+.big.sand{color:#f0c878}.big.leaf{color:#9be85a}.big.snow{color:#e6f6ff}.big.ash{color:#c9b8b0}
+.fxo.haze{right:0;bottom:0}
