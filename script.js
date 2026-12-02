@@ -447,6 +447,7 @@ function spawn(kind){
   const base = G.adv ? 40 + (G.level-1)*12 : 45 + (G.level-1)*18;
   const hp = Math.round(base * (mega ? (G.adv ? 2.5 : 3) : boss ? 2 : kind === "elite" ? 1.5 : 1));
   const e = newPlayer(name, hp);
+  e.type = boss ? "" : nm;   // decides which attack animation this monster uses
   e.boss = boss; e.mega = mega; e.shield = boss;
   if(boss) bigPop("BOSS FIGHT!", "gold");
   e.elite = kind === "elite"; e.trait = boss ? "normal" : R.traits[k];
@@ -679,6 +680,9 @@ function attackFx(att, tgt, blocked){
   } else if(cls === "enemy" && G.p[att].sig){
     // Boss attacks, one style per guardian
     bossAttackFx(G.p[att].sig, {mk, fin, at, fly, land, a, t, dir, blocked, gy:($("f"+tgt).getBoundingClientRect().bottom - sr.top)/k - 8});
+  } else if(cls === "enemy" && G.p[att].type){
+    // Regular monsters: each has its own attack
+    enemyAttackFx(G.p[att].type, {mk, fin, at, fly, land, a, t, sc, gy:($("f"+tgt).getBoundingClientRect().bottom - sr.top)/k - 8});
   } else {
     // Enemy attack (and PvP, unchanged): player 1 fires an orange orb, the other side fires a red shot
     const sx = a.x + 50*dir, sy = a.y, hero = att === 0;
@@ -721,6 +725,133 @@ function powerFx(kind, i, n){
       fin(e, [{transform:"translate(-50%,0)", opacity:1},{transform:`translate(calc(-50% + ${rnd(60)}px), ${220 + Math.random()*200}px)`, opacity:0}], {duration:900 + Math.random()*500}); });
     const tb = $("tbar"); tb.classList.add("chilled"); at(1600, () => tb.classList.remove("chilled"));
     pop(i, "❄ +4s", "blk");
+  }
+}
+
+// ---------- Enemy attacks: one style per monster ----------
+function enemyAttackFx(type, c){
+  const {mk, fin, at, fly, land, a, t, gy, sc} = c, rnd = m => (Math.random() - .5) * m, pickOne = arr => arr[Math.floor(Math.random() * arr.length)];
+  const sx = a.x - 50, sy = a.y;
+  const puff = (cls, x, y, z = 1) => { const e = mk(cls, x, y);
+    fin(e, [{transform:`translate(-50%,-50%) scale(${.2*z})`, opacity:1},{transform:`translate(-50%,-50%) scale(${1.4*z})`, opacity:0}], {duration:300, easing:"steps(5)"}); };
+  // Jaws snapping shut (ang rotates them, e.g. 90 for sideways pincers)
+  const jaws = (x, y, o = {}) => { const z = o.s || 1, ang = o.ang || 0;
+    [-1, 1].forEach(d => { const e = mk("jaw", x, y); e.style.setProperty("--jc", o.col || "#fff"); e.style.width = 100*z + "px"; e.style.height = 40*z + "px";
+      const tf = off => `translate(-50%,-50%) rotate(${ang}deg) translateY(${off}px) scaleY(${-d})`;
+      fin(e, [{transform:tf(d*70*z), opacity:1},{transform:tf(d*6*z), opacity:1, offset:.45},{transform:tf(d*6*z), opacity:1, offset:.8},{transform:tf(d*6*z), opacity:0}], {duration:380}); }); };
+  // Two long fangs stabbing down, with dripping venom or blood
+  const fangs = (x, y, col) => { [-1, 1].forEach(d => { const e = mk("fang", x + d*16, y);
+      const tf = off => `translate(-50%,-100%) translateY(${off}px) scaleY(${off ? .3 : 1})`;
+      fin(e, [{transform:tf(-60), opacity:1},{transform:tf(0), opacity:1, offset:.35},{transform:tf(0), opacity:1, offset:.8},{transform:tf(0), opacity:0}], {duration:380}); });
+    for(let j = 0; j < 5; j++) at(130 + j*30, () => { const d = mk("drop", x + rnd(36), y + 4); d.style.background = col;
+      fin(d, [{transform:"translate(-50%,0)", opacity:1},{transform:`translate(-50%,${40 + Math.random()*30}px)`, opacity:0}], {duration:420}); }); };
+  const drops = (x, y, col, n) => { for(let j = 0; j < n; j++) at(150 + j*35, () => { const d = mk("drop", x + rnd(50), y); d.style.background = col;
+      fin(d, [{transform:"translate(-50%,0)", opacity:1},{transform:`translate(-50%,${30 + Math.random()*40}px)`, opacity:0}], {duration:420}); }); };
+  // Claw marks that slash into view
+  const claws = (x, y, col, z = 1, rot = 0, dl = 0) => at(dl, () => { const e = mk("clawm", x, y); e.style.setProperty("--cc", col);
+    const tf = `translate(-50%,-50%) rotate(${rot}deg) scale(${z})`;
+    fin(e, [{transform:tf, clipPath:"inset(0 100% 0 0)", opacity:1},{transform:tf, clipPath:"inset(0 0 0 0)", opacity:1, offset:.35},{transform:tf, clipPath:"inset(0 0 0 0)", opacity:1, offset:.75},{transform:tf, clipPath:"inset(0 0 0 0)", opacity:0}], {duration:420}); });
+  const dust = (x, y) => { const e = mk("dust", x, y);
+    fin(e, [{transform:"translate(-50%,-100%) scale(.4)", opacity:.9},{transform:`translate(calc(-50% + ${rnd(30)}px),-170%) scale(1.5)`, opacity:0}], {duration:450}); };
+  // Thrown in an arc
+  const lob = (cls, x0, y0, x1, y1, dur, lift, spin, done) => { const e = mk(cls, x0, y0);
+    e.animate([{transform:"translate(-50%,-50%) scale(.6) rotate(0deg)"},
+      {transform:`translate(calc(-50% + ${(x1 - x0)/2}px), calc(-50% + ${(y1 - y0)/2 - lift}px)) scale(1) rotate(${spin/2}deg)`, offset:.5},
+      {transform:`translate(calc(-50% + ${x1 - x0}px), calc(-50% + ${y1 - y0}px)) scale(1) rotate(${spin}deg)`}], {duration:dur, easing:"ease-in-out"}).onfinish = () => { e.remove(); if(done) done(); }; };
+  // Something heavy slamming down on you
+  const slam = (cls, dl, hit) => at(dl, () => { const e = mk(cls, t.x, t.y - 140);
+    e.animate([{transform:"translate(-50%,-50%) translateY(-20px) scale(1.1)", opacity:1},{transform:"translate(-50%,-50%) translateY(120px) scale(1)", opacity:1, offset:.8},{transform:"translate(-50%,-50%) translateY(120px) scale(1)", opacity:0}], {duration:300, easing:"ease-in"}).onfinish = () => e.remove();
+    at(210, hit); });
+
+  switch(type){
+    case "Wild Boar": {   // charges in a cloud of dust, then guts you with its tusks
+      for(let j = 0; j < 9; j++) at(j*28, () => { const p = j/8; dust(sx + (t.x - sx)*p, gy);
+        const l = mk("speed", sx + (t.x - sx)*p + 40, sy + rnd(80)); fin(l, [{transform:"translate(-50%,-50%)", opacity:.9},{transform:"translate(calc(-50% + 50px),-50%)", opacity:0}], {duration:260}); });
+      at(230, () => { [-18, 18].forEach(o => { const e = mk("tusk", t.x + o, gy);
+        fin(e, [{transform:`translate(-50%,-100%) translateY(50px) rotate(${o/1.5}deg) scaleY(.2)`, opacity:1},{transform:`translate(-50%,-100%) translateY(-6px) rotate(${o/1.5}deg) scaleY(1)`, opacity:1, offset:.4},{transform:`translate(-50%,-100%) translateY(-6px) rotate(${o/1.5}deg) scaleY(1)`, opacity:0}], {duration:340}); });
+        land("hitspark"); });
+      break; }
+    case "Wolf": at(90, () => jaws(t.x, t.y - 10, {s:1.2})); at(270, () => land("bitehit")); break;
+    case "Bat": {   // wing gusts, then a quick bite
+      for(let j = 0; j < 3; j++) at(j*70, () => { const e = mk("gust", sx, sy + (j - 1)*22);
+        fin(e, [{transform:"translate(-50%,-50%) scale(.4)", opacity:.9},{transform:`translate(calc(-50% + ${t.x - sx}px), calc(-50% + ${t.y - sy}px)) scale(1.3)`, opacity:.2}], {duration:280}); });
+      at(110, () => jaws(t.x, t.y - 20, {s:.7})); at(290, () => land("bitehit")); break; }
+    case "Spider":
+      if(Math.random() < .6){   // throws a web that wraps around you
+        fly("webball", sx, sy, t.x, t.y, 280, -540, 1);
+        at(280, () => { const n = mk("webnet", t.x, t.y);
+          fin(n, [{transform:"translate(-50%,-50%) scale(.2)", opacity:1},{transform:"translate(-50%,-50%) scale(1)", opacity:1, offset:.25},{transform:"translate(-50%,-50%) scale(1)", opacity:1, offset:.75},{transform:"translate(-50%,-50%) scale(1)", opacity:0}], {duration:700}); land("webhit"); });
+      } else { fangs(t.x, t.y - 10, "#a06ad8"); at(270, () => land("bitehit")); }
+      break;
+    case "Scorpion": at(90, () => jaws(t.x, t.y, {ang:90, col:"#c4682a", s:1.3})); at(270, () => land("claw")); break;
+    case "Snake":   // fast strike, then venom fangs
+      fly("strike", sx, sy, t.x, t.y, 200, 0, 1);
+      at(200, () => fangs(t.x, t.y - 10, "#6fd04a")); at(270, () => land("venomhit")); break;
+    case "Camel":
+      if(Math.random() < .55){   // charges in and stomps
+        for(let j = 0; j < 6; j++) at(j*30, () => dust(sx + (t.x - sx)*(j/5), gy));
+        slam("hoof", 60, () => land("sandcloud"));
+      } else { at(90, () => jaws(t.x, t.y - 10, {s:1.3, col:"#f0e4c0"})); at(270, () => land("bitehit")); }
+      break;
+    case "Lizard": at(90, () => jaws(t.x, t.y - 10, {s:1, col:"#e8f5c8"})); at(270, () => land("venomhit")); break;
+    case "Penguin": {   // two flipper slaps
+      const slap = (dl, r0, r1) => at(dl, () => { const e = mk("flipper", t.x, t.y - 40);
+        const tf = r => `translate(-50%,0) rotate(${r}deg)`;
+        fin(e, [{transform:tf(r0), opacity:1},{transform:tf(r1), opacity:1, offset:.7},{transform:tf(r1), opacity:0}], {duration:240, easing:"ease-in"}); });
+      slap(30, -80, 40); slap(140, 80, -40);
+      at(130, () => puff("hitspark", t.x - 10, t.y, .7)); at(250, () => land("hitspark")); break; }
+    case "Polar Bear":
+      if(Math.random() < .6){ claws(t.x - 8, t.y, "#e6f6ff", 1.5, -8, 60); claws(t.x + 8, t.y, "#bfe8ff", 1.5, 14, 160); at(230, () => land("hitspark")); }
+      else { at(90, () => jaws(t.x, t.y - 10, {s:1.6})); at(270, () => land("bitehit")); }
+      break;
+    case "Arctic Fox": claws(t.x - 12, t.y, "#fff", .95, -18, 30); claws(t.x + 12, t.y, "#bfe8ff", .95, 16, 110); at(200, () => land("hitspark")); break;
+    case "Snowman":   // three snowballs
+      for(let j = 0; j < 3; j++) at(j*50, () => { const ex = t.x + rnd(40), ey = t.y + rnd(50);
+        lob("snowball", sx, sy - 10, ex, ey, 300, 70, 360, j === 0 ? () => land("snowpuff") : () => puff("snowpuff", ex, ey, .7)); });
+      break;
+    case "Fire Sprite":   // flings fireballs
+      for(let j = 0; j < 2; j++) at(j*90, () => { const ex = t.x + rnd(30), ey = t.y + rnd(30);
+        lob("flame small", sx, sy, ex, ey, 280, 25, 0, j === 0 ? () => land("firehit") : () => puff("firehit", ex, ey, .7)); });
+      break;
+    case "Lava Rock":   // hurls glowing lava rocks
+      for(let j = 0; j < 2; j++) at(j*100, () => { const ex = t.x + rnd(30), ey = t.y + rnd(30);
+        lob("lavarock", sx, sy, ex, ey, 320, 90, 540, () => { if(j === 0) land("firehit"); else puff("firehit", ex, ey, .7);
+          for(let n = 0; n < 6; n++){ const d = mk("debris", ex, ey), ang = Math.random()*Math.PI*2, dist = 40 + Math.random()*50;
+            fin(d, [{transform:"translate(-50%,-50%)", opacity:1},{transform:`translate(calc(-50% + ${Math.cos(ang)*dist}px), calc(-50% + ${Math.sin(ang)*dist - 20}px)) rotate(300deg)`, opacity:0}], {duration:450, easing:"ease-out"}); } }); });
+      break;
+    case "Fire Demon":
+      if(Math.random() < .5){   // fire breath
+        for(let j = 0; j < 8; j++) at(j*24, () => { const e = mk("flame", sx, sy - 10), ex = t.x + rnd(40), ey = t.y + rnd(50);
+          e.animate([{transform:"translate(-50%,-50%) scale(.4)", opacity:1},{transform:`translate(calc(-50% + ${ex - sx}px), calc(-50% + ${ey - sy}px)) scale(1.5)`, opacity:.85}], {duration:290, easing:"ease-in"}).onfinish = () => e.remove(); });
+        at(290, () => land("firehit"));
+      } else { claws(t.x - 8, t.y, "#ff6a1a", 1.3, -10, 40); claws(t.x + 8, t.y, "#ffd25a", 1.3, 12, 130); at(220, () => land("firehit")); }
+      break;
+    case "Fire Golem":   // a flaming fist smashes down, shockwave on the ground
+      slam("fist", 0, () => { land("blast");
+        const w = mk("shock", t.x, gy); fin(w, [{transform:"translate(-50%,-50%) scale(.2,.1)", opacity:1},{transform:"translate(-50%,-50%) scale(4,1)", opacity:0}], {duration:520, easing:"ease-out"});
+        for(let n = 0; n < 8; n++){ const e = mk("ember", t.x + rnd(90), gy);
+          fin(e, [{transform:"translate(-50%,-50%) scale(1.1)", opacity:1},{transform:`translate(calc(-50% + ${rnd(50)}px), calc(-50% - ${60 + Math.random()*80}px)) scale(.3)`, opacity:0}], {duration:600}); } });
+      break;
+    case "Ghost": {   // a screaming ghost face, lights flicker out
+      const face = mk("scareface", t.x, t.y - 20);
+      fin(face, [{transform:"translate(-50%,-50%) scale(.2)", opacity:0},{transform:"translate(-50%,-50%) scale(1.1)", opacity:.95, offset:.4},{transform:"translate(-50%,-50%) scale(1.8)", opacity:0}], {duration:520, easing:"ease-out"});
+      for(let j = 0; j < 5; j++) at(j*40, () => { const w = mk("wisp", sx, sy + rnd(60));
+        fin(w, [{transform:"translate(-50%,-50%) scale(.5)", opacity:.9},{transform:`translate(calc(-50% + ${t.x - sx}px), calc(-50% + ${t.y - sy + rnd(40)}px)) scale(1.2)`, opacity:0}], {duration:300}); });
+      sc.animate([{filter:"brightness(1)"},{filter:"brightness(.35) saturate(.4)", offset:.3},{filter:"brightness(1)"}], {duration:600});
+      const v = mk("vig ghost"); fin(v, [{opacity:0},{opacity:1, offset:.3},{opacity:0}], {duration:600});
+      bigPop("BOO!", "ghost"); at(220, () => land("ghosthit")); break; }
+    case "Zombie": at(90, () => jaws(t.x, t.y - 10, {s:1.2, col:"#c8cf8a"})); drops(t.x, t.y, "#7fb030", 5); at(270, () => land("venomhit")); break;
+    case "Vampire": at(60, () => fangs(t.x, t.y - 10, "#d01020")); at(260, () => land("bitehit")); break;
+    case "Gargoyle":
+      if(Math.random() < .5){   // swoops down across you
+        const w = mk("wingarc", a.x, a.y - 80);
+        w.animate([{transform:"translate(-50%,-50%) scale(.6)", opacity:1},
+          {transform:`translate(calc(-50% + ${t.x - a.x}px), calc(-50% + ${t.y - a.y + 80}px)) scale(1.4)`, opacity:1, offset:.5},
+          {transform:`translate(calc(-50% + ${t.x - a.x - 140}px), calc(-50% + ${t.y - a.y - 40}px)) scale(.8)`, opacity:0}], {duration:460, easing:"ease-in-out"}).onfinish = () => w.remove();
+        claws(t.x, t.y, "#c8d0dc", 1.3, 0, 200); at(230, () => land("hitspark"));
+      } else { claws(t.x - 8, t.y, "#c8d0dc", 1.3, -10, 40); claws(t.x + 8, t.y, "#fff", 1.3, 12, 130); at(220, () => land("hitspark")); }
+      break;
+    default: fly("eshot", sx, sy, t.x, t.y, 300, 0, 1.1); at(300, () => land("claw"));
   }
 }
 
