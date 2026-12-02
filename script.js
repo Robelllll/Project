@@ -286,7 +286,7 @@ const TRAITS = {
   drain:{time:1, dmg:0.9, label:"Drain"}
 };
 REALMS[0].traits = ["heavy","fast","drain","poison"];
-REALMS[1].traits = ["poison","fast","heavy","fast"];
+REALMS[1].traits = ["poison","poison","heavy","fast"];
 REALMS[2].traits = ["fast","heavy","fast","drain"];
 REALMS[3].traits = ["fast","heavy","poison","heavy"];
 REALMS[4].traits = ["fast","heavy","drain","heavy"];
@@ -471,8 +471,10 @@ function start(mode){
             mode==="pvp" ? newPlayer("Player 2",100) : newPlayer("Enemy",45) ] };
   if(mode !== "pvp"){
     const U = META.up, p0 = G.p[0];
-    p0.max += 10 * (U.hp || 0); p0.hp = p0.max;
-    G.tbonus += 0.03 * (U.time || 0); G.coins += 10 * (U.gold || 0); G.dmgmult += 0.03 * (U.dmg || 0);
+    const rk = META.rank || 0;   // Mastery ranks from the Training Hall
+    p0.max += 10 * (U.hp || 0) + 5 * rk; p0.hp = p0.max;
+    G.tbonus += 0.03 * (U.time || 0) + 0.02 * rk; G.coins += 10 * (U.gold || 0) + 5 * rk; G.dmgmult += 0.03 * (U.dmg || 0) + 0.02 * rk;
+    if(META.pack.length){ META.pack.forEach(k => p0.inv.push(k)); META.pack = []; saveMeta(); }   // Supplies are used up
   }
   if(mode !== "pvp") G.p[0].cls = "wizard";   // decides which attack animation plays (PvP keeps the original effects for now)
   $("n0").textContent = G.p[0].name; $("n1").textContent = G.p[1].name;
@@ -508,12 +510,12 @@ function nextRound(){
   $("pn1").classList.toggle("charging", !!G.charging);
   const bm = G.mode==="single" && G.p[1].boss ? bossMove() : "";
   const sg = bossSig();
-  $("msg").textContent = [G.gold && "✨ Golden word! Finish it for a power-up.", G.fog && "🌫️ Fog! Letters are hidden.", G.rev && "🔄 Mirror! Type it backwards for +50% damage.", G.charging && "⚠️ SLAM incoming! Finish fast to interrupt it.", sg, bm].filter(Boolean).join(" ");
+  $("msg").textContent = [G.gold && "✨ Golden word! Finish it for a power-up.", G.fog && "🌫️ Fog! Some letters are hidden.", G.rev && "🔄 Mirror! Type it backwards for +50% damage.", G.charging && "⚠️ SLAM incoming! Finish fast to interrupt it.", sg, bm].filter(Boolean).join(" ");
   if(G.charging){ bigPop("SLAM INCOMING!", "red"); tip("slam", "A boss slam is coming. Finish the word quickly to interrupt it, or it hits hard."); }
   else if(G.gold) bigPop("GOLDEN WORD!", "gold");
   if(G.gold) tip("gold", "Golden words drop a power-up. Press 1, 2 or 3 (or click it) to use one.");
   if(G.rev) tip("rev", "Mirror round: the word is shown normally, but you type it backwards for +50% damage.");
-  if(G.fog) tip("fog", "Fog hides most letters until you type them.");
+  if(G.fog) tip("fog", "Fog hides some letters until you type them. The first, last and every third letter stay visible.");
   if(G.mode==="single" && G.p[1].sig) tip("sig_" + G.p[1].sig, G.p[1].sigTip);
   else if(G.mode==="single" && G.p[1].boss) tip("boss", "Bosses start with a shield and use power-ups. Your first hit may be blocked.");
   draw(); renderWords(); $("i0").focus();
@@ -530,7 +532,7 @@ function renderWords(){
     el.innerHTML = Array.from(G.word, (_, d) => {
       const n = G.word.length, k = G.rev ? n-1-d : d, ch = G.word[k];
       const cls = k >= typed.length ? "n" : typed[k] === ch ? "c" : "x";
-      const hide = G.fog && k >= typed.length && k > 0 && ch !== " ";
+      const hide = G.fog && k >= typed.length && ch !== " " && k !== 0 && k !== n-1 && k % 3 !== 0;   // fog still shows the first and last letter and every 3rd letter
       return `<span class="${cls}">${ch === " " ? "&nbsp;" : hide ? "•" : ch}</span>`;
     }).join("");
     el.classList.toggle("gold", !!G.gold);
@@ -734,23 +736,51 @@ function enemyAttackFx(type, c){
   const sx = a.x - 50, sy = a.y;
   const puff = (cls, x, y, z = 1) => { const e = mk(cls, x, y);
     fin(e, [{transform:`translate(-50%,-50%) scale(${.2*z})`, opacity:1},{transform:`translate(-50%,-50%) scale(${1.4*z})`, opacity:0}], {duration:300, easing:"steps(5)"}); };
-  // Jaws snapping shut (ang rotates them, e.g. 90 for sideways pincers)
-  const jaws = (x, y, o = {}) => { const z = o.s || 1, ang = o.ang || 0;
-    [-1, 1].forEach(d => { const e = mk("jaw", x, y); e.style.setProperty("--jc", o.col || "#fff"); e.style.width = 100*z + "px"; e.style.height = 40*z + "px";
+  // Jaws snapping shut. Each animal has its own teeth: wolf canines, bat fangs, lizard rows, bear tusks, human teeth, vampire fangs
+  const teeth = (n, lo, hi, big = []) => { const p = ["0 0", "100% 0", `100% ${lo}%`];
+    for(let i = n - 1; i >= 0; i--){ p.push(`${(i + .5)/n*100}% ${big.includes(i) ? 100 : hi}%`); p.push(`${i/n*100}% ${lo}%`); } return `polygon(${p.join(",")})`; };
+  const JAWS = {
+    wolf:{col:"#f6f2ea", clip:teeth(10, 45, 70, [0, 9])},
+    bat:{col:"#efe6f8", clip:teeth(5, 15, 15, [1, 3])},
+    lizard:{col:"#f0f8d8", clip:teeth(14, 50, 85)},
+    bear:{col:"#f4eadc", clip:teeth(6, 45, 78, [0, 5])},
+    camel:{col:"#f0e4c0", clip:teeth(8, 45, 68)},
+    vamp:{col:"#fff", clip:teeth(12, 40, 52, [2, 9])},
+    human:{col:"#d6d08e", clip:"inset(0 0 0 0 round 0 0 10px 10px)", human:true}
+  };
+  const jaws = (x, y, o = {}) => { const z = o.s || 1, ang = o.ang || 0, J = JAWS[o.kind] || {};
+    [-1, 1].forEach(d => { const e = mk("jaw", x, y); e.style.setProperty("--jc", o.col || J.col || "#fff"); e.style.width = 100*z + "px"; e.style.height = 40*z + "px";
+      if(J.clip) e.style.clipPath = J.clip; if(J.human) e.classList.add("human");
       const tf = off => `translate(-50%,-50%) rotate(${ang}deg) translateY(${off}px) scaleY(${-d})`;
       fin(e, [{transform:tf(d*70*z), opacity:1},{transform:tf(d*6*z), opacity:1, offset:.45},{transform:tf(d*6*z), opacity:1, offset:.8},{transform:tf(d*6*z), opacity:0}], {duration:380}); }); };
-  // Two long fangs stabbing down, with dripping venom or blood
-  const fangs = (x, y, col) => { [-1, 1].forEach(d => { const e = mk("fang", x + d*16, y);
+  // Teeth dents left in the target after a bite (ring), or two puncture holes (fangs)
+  const bitemark = (x, y, col = "#c4302a", z = 1) => { const e = mk("bitemark", x, y); e.style.borderColor = col; e.style.width = 90*z + "px"; e.style.height = 60*z + "px";
+    fin(e, [{transform:"translate(-50%,-50%) scale(.6)", opacity:1},{transform:"translate(-50%,-50%) scale(1)", opacity:1, offset:.2},{transform:"translate(-50%,-50%) scale(1)", opacity:1, offset:.7},{transform:"translate(-50%,-50%) scale(1)", opacity:0}], {duration:600}); };
+  const punct = (x, y, col) => { const e = mk("punct", x - 12, y); e.style.setProperty("--pc", col);
+    fin(e, [{transform:"translate(-50%,-50%) scale(.3)", opacity:1},{transform:"translate(-50%,-50%) scale(1)", opacity:1, offset:.2},{transform:"translate(-50%,-50%) scale(1)", opacity:1, offset:.7},{transform:"translate(-50%,-50%) scale(1)", opacity:0}], {duration:600}); };
+  // Two long fangs stabbing down, with dripping venom or blood (z = size)
+  const fangs = (x, y, col, z = 1) => { [-1, 1].forEach(d => { const e = mk("fang", x + d*16*z, y); e.style.width = 14*z + "px"; e.style.height = 48*z + "px";
       const tf = off => `translate(-50%,-100%) translateY(${off}px) scaleY(${off ? .3 : 1})`;
       fin(e, [{transform:tf(-60), opacity:1},{transform:tf(0), opacity:1, offset:.35},{transform:tf(0), opacity:1, offset:.8},{transform:tf(0), opacity:0}], {duration:380}); });
     for(let j = 0; j < 5; j++) at(130 + j*30, () => { const d = mk("drop", x + rnd(36), y + 4); d.style.background = col;
       fin(d, [{transform:"translate(-50%,0)", opacity:1},{transform:`translate(-50%,${40 + Math.random()*30}px)`, opacity:0}], {duration:420}); }); };
-  const drops = (x, y, col, n) => { for(let j = 0; j < n; j++) at(150 + j*35, () => { const d = mk("drop", x + rnd(50), y); d.style.background = col;
-      fin(d, [{transform:"translate(-50%,0)", opacity:1},{transform:`translate(-50%,${30 + Math.random()*40}px)`, opacity:0}], {duration:420}); }); };
-  // Claw marks that slash into view
-  const claws = (x, y, col, z = 1, rot = 0, dl = 0) => at(dl, () => { const e = mk("clawm", x, y); e.style.setProperty("--cc", col);
+  // Spider: two hooked fangs close in from the sides like pincers
+  const spiderFangs = (x, y) => { [-1, 1].forEach(d => { const e = mk("sfang", x, y);
+      const tf = off => `translate(-50%,-50%) translateX(${off}px) scaleX(${-d})`;
+      fin(e, [{transform:tf(d*60), opacity:1},{transform:tf(d*10), opacity:1, offset:.4},{transform:tf(d*10), opacity:1, offset:.8},{transform:tf(d*10), opacity:0}], {duration:380}); }); };
+  // Poison: a green-purple cloud with rising bubbles
+  const poison = (x, y) => { puff("poisoncloud", x, y, 1.2);
+    for(let j = 0; j < 6; j++) at(j*50, () => { const b = mk("bubble", x + rnd(70), y + rnd(30));
+      fin(b, [{transform:"translate(-50%,-50%) scale(.5)", opacity:1},{transform:`translate(-50%,calc(-50% - ${50 + Math.random()*40}px)) scale(1.1)`, opacity:0}], {duration:600}); }); };
+  // Blood drained out of you flies back to the biter
+  const drain = (x, y) => { for(let j = 0; j < 5; j++) at(j*50, () => { const e = mk("bloodorb", x + rnd(30), y + rnd(30));
+      fin(e, [{transform:"translate(-50%,-50%) scale(1)", opacity:1},{transform:`translate(calc(-50% + ${sx - x}px), calc(-50% + ${sy - y}px)) scale(.4)`, opacity:0}], {duration:450, easing:"ease-in"}); }); };
+  // Claw marks that slash into view (thin = slim fox scratches)
+  const claws = (x, y, col, z = 1, rot = 0, dl = 0, thin = false) => at(dl, () => { const e = mk("clawm" + (thin ? " thin" : ""), x, y); e.style.setProperty("--cc", col);
     const tf = `translate(-50%,-50%) rotate(${rot}deg) scale(${z})`;
     fin(e, [{transform:tf, clipPath:"inset(0 100% 0 0)", opacity:1},{transform:tf, clipPath:"inset(0 0 0 0)", opacity:1, offset:.35},{transform:tf, clipPath:"inset(0 0 0 0)", opacity:1, offset:.75},{transform:tf, clipPath:"inset(0 0 0 0)", opacity:0}], {duration:420}); });
+  const drops = (x, y, col, n) => { for(let j = 0; j < n; j++) at(150 + j*35, () => { const d = mk("drop", x + rnd(50), y); d.style.background = col;
+      fin(d, [{transform:"translate(-50%,0)", opacity:1},{transform:`translate(-50%,${30 + Math.random()*40}px)`, opacity:0}], {duration:420}); }); };
   const dust = (x, y) => { const e = mk("dust", x, y);
     fin(e, [{transform:"translate(-50%,-100%) scale(.4)", opacity:.9},{transform:`translate(calc(-50% + ${rnd(30)}px),-170%) scale(1.5)`, opacity:0}], {duration:450}); };
   // Thrown in an arc
@@ -771,29 +801,46 @@ function enemyAttackFx(type, c){
         fin(e, [{transform:`translate(-50%,-100%) translateY(50px) rotate(${o/1.5}deg) scaleY(.2)`, opacity:1},{transform:`translate(-50%,-100%) translateY(-6px) rotate(${o/1.5}deg) scaleY(1)`, opacity:1, offset:.4},{transform:`translate(-50%,-100%) translateY(-6px) rotate(${o/1.5}deg) scaleY(1)`, opacity:0}], {duration:340}); });
         land("hitspark"); });
       break; }
-    case "Wolf": at(90, () => jaws(t.x, t.y - 10, {s:1.2})); at(270, () => land("bitehit")); break;
-    case "Bat": {   // wing gusts, then a quick bite
+    case "Wolf":   // wolf bite: long canines, drool, tooth dents
+      at(80, () => jaws(t.x, t.y - 10, {kind:"wolf", s:1.3}));
+      at(250, () => { bitemark(t.x, t.y - 10, "#c4302a", 1.2); drops(t.x, t.y - 10, "#d6ecf5", 3); land("bitehit"); }); break;
+    case "Bat": {   // wing gusts, then a quick nip with two tiny fangs; the blood it drinks flies back
       for(let j = 0; j < 3; j++) at(j*70, () => { const e = mk("gust", sx, sy + (j - 1)*22);
         fin(e, [{transform:"translate(-50%,-50%) scale(.4)", opacity:.9},{transform:`translate(calc(-50% + ${t.x - sx}px), calc(-50% + ${t.y - sy}px)) scale(1.3)`, opacity:.2}], {duration:280}); });
-      at(110, () => jaws(t.x, t.y - 20, {s:.7})); at(290, () => land("bitehit")); break; }
+      at(110, () => jaws(t.x, t.y - 20, {kind:"bat", s:.7}));
+      at(270, () => { punct(t.x, t.y - 20, "#c4302a"); drain(t.x, t.y - 20); land("bitehit"); }); break; }
     case "Spider":
       if(Math.random() < .6){   // throws a web that wraps around you
         fly("webball", sx, sy, t.x, t.y, 280, -540, 1);
         at(280, () => { const n = mk("webnet", t.x, t.y);
           fin(n, [{transform:"translate(-50%,-50%) scale(.2)", opacity:1},{transform:"translate(-50%,-50%) scale(1)", opacity:1, offset:.25},{transform:"translate(-50%,-50%) scale(1)", opacity:1, offset:.75},{transform:"translate(-50%,-50%) scale(1)", opacity:0}], {duration:700}); land("webhit"); });
-      } else { fangs(t.x, t.y - 10, "#a06ad8"); at(270, () => land("bitehit")); }
+      } else {   // hooked spider fangs close in and inject venom
+        at(60, () => spiderFangs(t.x, t.y - 10)); drops(t.x, t.y, "#a06ad8", 5);
+        at(250, () => { punct(t.x, t.y - 10, "#a06ad8"); poison(t.x, t.y - 10); land("venomhit"); }); }
       break;
-    case "Scorpion": at(90, () => jaws(t.x, t.y, {ang:90, col:"#c4682a", s:1.3})); at(270, () => land("claw")); break;
-    case "Snake":   // fast strike, then venom fangs
-      fly("strike", sx, sy, t.x, t.y, 200, 0, 1);
-      at(200, () => fangs(t.x, t.y - 10, "#6fd04a")); at(270, () => land("venomhit")); break;
+    case "Scorpion":   // pincers snap shut, then the tail stings and poisons
+      [-1, 1].forEach(d => { const e = mk("pincer", t.x + d*52, t.y); const tf = off => `translate(-50%,-50%) translateX(${off}px) scaleX(${-d})`;
+        fin(e, [{transform:tf(d*60), opacity:1},{transform:tf(-d*14), opacity:1, offset:.4},{transform:tf(-d*14), opacity:1, offset:.75},{transform:tf(-d*14), opacity:0}], {duration:420}); });
+      at(170, () => { const st = mk("stinger", t.x, t.y - 26);
+        fin(st, [{transform:"translate(-50%,-100%) translateY(-130px)", opacity:1},{transform:"translate(-50%,-100%) translateY(0)", opacity:1, offset:.5},{transform:"translate(-50%,-100%) translateY(0)", opacity:1, offset:.8},{transform:"translate(-50%,-100%) translateY(0)", opacity:0}], {duration:300, easing:"ease-in"}); });
+      drops(t.x, t.y, "#9be85a", 5);
+      at(290, () => { poison(t.x, t.y); land("venomhit"); }); break;
+    case "Snake":   // fast strike, long venom fangs, venom spray and poison
+      fly("strike", sx, sy, t.x, t.y, 150, 0, 1);
+      at(150, () => fangs(t.x, t.y - 10, "#6fd04a", 1.5));
+      at(250, () => { for(let j = 0; j < 8; j++){ const e = mk("venomdrop", t.x, t.y - 10), ang = Math.random()*Math.PI*2, dist = 40 + Math.random()*50;
+          fin(e, [{transform:"translate(-50%,-50%)", opacity:1},{transform:`translate(calc(-50% + ${Math.cos(ang)*dist}px), calc(-50% + ${Math.sin(ang)*dist}px))`, opacity:0}], {duration:400}); }
+        punct(t.x, t.y - 10, "#6fd04a"); poison(t.x, t.y); land("venomhit"); }); break;
     case "Camel":
       if(Math.random() < .55){   // charges in and stomps
         for(let j = 0; j < 6; j++) at(j*30, () => dust(sx + (t.x - sx)*(j/5), gy));
         slam("hoof", 60, () => land("sandcloud"));
-      } else { at(90, () => jaws(t.x, t.y - 10, {s:1.3, col:"#f0e4c0"})); at(270, () => land("bitehit")); }
+      } else { at(90, () => jaws(t.x, t.y - 10, {kind:"camel", s:1.3})); at(260, () => { bitemark(t.x, t.y - 10, "#a8741a", 1.2); land("bitehit"); }); }
       break;
-    case "Lizard": at(90, () => jaws(t.x, t.y - 10, {s:1, col:"#e8f5c8"})); at(270, () => land("venomhit")); break;
+    case "Lizard":   // forked tongue flicks, then small sharp teeth bite
+      at(20, () => { const e = mk("tongue", t.x + 40, t.y - 10);
+        fin(e, [{transform:"translate(-100%,-50%) scaleX(0)", opacity:1},{transform:"translate(-100%,-50%) scaleX(1)", opacity:1, offset:.4},{transform:"translate(-100%,-50%) scaleX(.2)", opacity:1, offset:.7},{transform:"translate(-100%,-50%) scaleX(.2)", opacity:0}], {duration:220}); });
+      at(110, () => jaws(t.x, t.y - 10, {kind:"lizard", s:1})); at(270, () => { bitemark(t.x, t.y - 10, "#5a8a2a", .9); land("bitehit"); }); break;
     case "Penguin": {   // two flipper slaps
       const slap = (dl, r0, r1) => at(dl, () => { const e = mk("flipper", t.x, t.y - 40);
         const tf = r => `translate(-50%,0) rotate(${r}deg)`;
@@ -801,10 +848,12 @@ function enemyAttackFx(type, c){
       slap(30, -80, 40); slap(140, 80, -40);
       at(130, () => puff("hitspark", t.x - 10, t.y, .7)); at(250, () => land("hitspark")); break; }
     case "Polar Bear":
-      if(Math.random() < .6){ claws(t.x - 8, t.y, "#e6f6ff", 1.5, -8, 60); claws(t.x + 8, t.y, "#bfe8ff", 1.5, 14, 160); at(230, () => land("hitspark")); }
-      else { at(90, () => jaws(t.x, t.y - 10, {s:1.6})); at(270, () => land("bitehit")); }
+      if(Math.random() < .6){ claws(t.x - 8, t.y, "#e6f6ff", 1.6, -8, 40); claws(t.x + 8, t.y, "#bfe8ff", 1.6, 14, 150); at(220, () => land("hitspark")); }   // heavy bear claws
+      else { at(80, () => jaws(t.x, t.y - 10, {kind:"bear", s:1.8})); at(260, () => { bitemark(t.x, t.y - 10, "#c4302a", 1.7); drops(t.x, t.y - 10, "#d6ecf5", 4); land("bitehit"); }); }
       break;
-    case "Arctic Fox": claws(t.x - 12, t.y, "#fff", .95, -18, 30); claws(t.x + 12, t.y, "#bfe8ff", .95, 16, 110); at(200, () => land("hitspark")); break;
+    case "Arctic Fox":   // quick, slim fox scratches with snow flecks
+      claws(t.x - 12, t.y, "#fff", .95, -18, 30, true); claws(t.x + 12, t.y, "#bfe8ff", .95, 16, 110, true); claws(t.x, t.y + 6, "#fff", .85, 2, 170, true);
+      at(210, () => { puff("snowpuff", t.x - 20, t.y, .5); puff("snowpuff", t.x + 20, t.y + 10, .5); land("hitspark"); }); break;
     case "Snowman":   // three snowballs
       for(let j = 0; j < 3; j++) at(j*50, () => { const ex = t.x + rnd(40), ey = t.y + rnd(50);
         lob("snowball", sx, sy - 10, ex, ey, 300, 70, 360, j === 0 ? () => land("snowpuff") : () => puff("snowpuff", ex, ey, .7)); });
@@ -840,17 +889,27 @@ function enemyAttackFx(type, c){
       sc.animate([{filter:"brightness(1)"},{filter:"brightness(.35) saturate(.4)", offset:.3},{filter:"brightness(1)"}], {duration:600});
       const v = mk("vig ghost"); fin(v, [{opacity:0},{opacity:1, offset:.3},{opacity:0}], {duration:600});
       bigPop("BOO!", "ghost"); at(220, () => land("ghosthit")); break; }
-    case "Zombie": at(90, () => jaws(t.x, t.y - 10, {s:1.2, col:"#c8cf8a"})); drops(t.x, t.y, "#7fb030", 5); at(270, () => land("venomhit")); break;
-    case "Vampire": at(60, () => fangs(t.x, t.y - 10, "#d01020")); at(260, () => land("bitehit")); break;
-    case "Gargoyle":
-      if(Math.random() < .5){   // swoops down across you
+    case "Zombie":   // a human bite with flat teeth, strings of saliva and green slime
+      at(80, () => jaws(t.x, t.y - 10, {kind:"human", s:1.2}));
+      at(150, () => { for(let j = 0; j < 4; j++){ const e = mk("saliva", t.x + (j - 1.5)*18, t.y - 14);
+          fin(e, [{transform:"translate(-50%,0) scaleY(0)", opacity:1},{transform:"translate(-50%,0) scaleY(1.3)", opacity:1, offset:.5},{transform:"translate(-50%,0) scaleY(1.3)", opacity:0}], {duration:450}); } });
+      drops(t.x, t.y, "#9bc84a", 5);
+      at(260, () => { bitemark(t.x, t.y - 10, "#7a9a2a", 1.2); land("venomhit"); }); break;
+    case "Vampire":   // long vampire fangs between small teeth, blood, and the drained blood flows back
+      at(60, () => jaws(t.x, t.y - 10, {kind:"vamp", s:1.1}));
+      drops(t.x, t.y - 10, "#d01020", 5);
+      at(240, () => { punct(t.x, t.y - 10, "#d01020"); drain(t.x, t.y - 10); land("bitehit"); }); break;
+    case "Gargoyle": {
+      const chips = x => { for(let n = 0; n < 7; n++){ const d = mk("debris stone", x, t.y), ang = Math.random()*Math.PI*2, dist = 30 + Math.random()*50;
+          fin(d, [{transform:"translate(-50%,-50%)", opacity:1},{transform:`translate(calc(-50% + ${Math.cos(ang)*dist}px), calc(-50% + ${Math.sin(ang)*dist - 20}px)) rotate(300deg)`, opacity:0}], {duration:450, easing:"ease-out"}); } };
+      if(Math.random() < .5){   // aerial swoop, then talons rake you
         const w = mk("wingarc", a.x, a.y - 80);
         w.animate([{transform:"translate(-50%,-50%) scale(.6)", opacity:1},
-          {transform:`translate(calc(-50% + ${t.x - a.x}px), calc(-50% + ${t.y - a.y + 80}px)) scale(1.4)`, opacity:1, offset:.5},
+          {transform:`translate(calc(-50% + ${t.x - a.x}px), calc(-50% + ${t.y - a.y + 80}px)) scale(1.5)`, opacity:1, offset:.5},
           {transform:`translate(calc(-50% + ${t.x - a.x - 140}px), calc(-50% + ${t.y - a.y - 40}px)) scale(.8)`, opacity:0}], {duration:460, easing:"ease-in-out"}).onfinish = () => w.remove();
-        claws(t.x, t.y, "#c8d0dc", 1.3, 0, 200); at(230, () => land("hitspark"));
-      } else { claws(t.x - 8, t.y, "#c8d0dc", 1.3, -10, 40); claws(t.x + 8, t.y, "#fff", 1.3, 12, 130); at(220, () => land("hitspark")); }
-      break;
+        claws(t.x, t.y, "#c8d0dc", 1.4, 0, 190); at(230, () => { chips(t.x); land("hitspark"); });
+      } else { claws(t.x - 8, t.y, "#c8d0dc", 1.4, -10, 40); claws(t.x + 8, t.y, "#fff", 1.4, 12, 130); at(220, () => { chips(t.x); land("hitspark"); }); }
+      break; }
     default: fly("eshot", sx, sy, t.x, t.y, 300, 0, 1.1); at(300, () => land("claw"));
   }
 }
@@ -1157,16 +1216,18 @@ function howto(){
     <p><b>The red bar at the top is the enemy's attack.</b> Finish the word before it empties, or the enemy strikes. Each enemy has a trait: <b>Quick</b> gives you less time and hits softer, <b>Heavy</b> gives you more time but hits hard, <b>Venom</b> poisons you, <b>Drain</b> heals itself.</p>
     <p><b>Golden words</b> drop power-ups. Press <b>1, 2, 3</b> (or click) to use them: ❄️ Freeze adds time, 💣 Bomb doubles your next hit, 💚 Heal restores HP, 🛡️ Shield blocks a hit.</p>
     <p><b>Combos:</b> 5 hits in a row starts 🔥 Fury (double damage). A 100% accurate word finished fast is a ⭐ Perfect strike.</p>
-    <p><b>Twists:</b> 🔄 Mirror words must be typed backwards for bonus damage. 🌫️ Fog hides the letters.</p>
+    <p><b>Twists:</b> 🔄 Mirror words must be typed backwards for bonus damage. 🌫️ Fog hides some of the letters.</p>
     <p><b>Bosses</b> start with a shield, use power-ups, and each has a signature ability: the Treant regrows, the Pharaoh curses your words, the Frost Giant freezes your typing box, the Lava Dragon enrages at half HP, and the King's guards raise shields around him. When you see ⚠️ SLAM, finish the word fast to interrupt it.</p>
-    <p><b>Adventure:</b> pick a hero, choose your path (fight, elite, campfire, chest, shop), beat each realm's guardian and win back all 5 Lost Words. Finished runs earn Glory to spend in the Training Hall.</p>
+    <p><b>Adventure:</b> pick a hero, choose your path (fight, elite, campfire, chest, shop), beat each realm's guardian and win back all 5 Lost Words. Finished runs earn Glory to spend in the Training Hall: perks, one-run Supplies, and (once every perk is maxed) Mastery ranks that keep making you stronger.</p>
     <button id="hwBack">Got it</button>`;
   $("hwBack").onclick = () => show("menu"); show("howto");
 }
 
 // ---------- 6. Glory and the Training Hall (kept between runs) ----------
-let META = {glory:0, up:{hp:0, time:0, gold:0, dmg:0}};
+let META = {glory:0, rank:0, pack:[], up:{hp:0, time:0, gold:0, dmg:0}};
 try{ META = Object.assign(META, JSON.parse(localStorage.getItem("keystrikeMeta") || "{}")); }catch(e){}
+if(!Array.isArray(META.pack)) META.pack = [];
+if(!META.rank) META.rank = 0;
 const saveMeta = () => { try{ localStorage.setItem("keystrikeMeta", JSON.stringify(META)); }catch(e){} };
 const UPG = [
   {k:"hp", icon:"❤️", name:"Toughness", desc:"+10 max HP per level"},
@@ -1174,16 +1235,41 @@ const UPG = [
   {k:"gold", icon:"🪙", name:"Treasure", desc:"+10 starting gold per level"},
   {k:"dmg", icon:"⚔️", name:"Might", desc:"+3% damage per level"}
 ];
+const SUPPLIES = [{k:"heal", cost:10},{k:"shield", cost:12},{k:"bomb", cost:12},{k:"freeze", cost:10}];
+const allMaxed = () => UPG.every(u => (META.up[u.k] || 0) >= 5);
+const rankCost = () => 100 + 40 * (META.rank || 0);
 function hall(msg = ""){
-  const cards = UPG.map(u => { const lv = META.up[u.k] || 0, cost = 15 * (lv + 1), maxed = lv >= 5;
-    return `<button class="card ${maxed ? "sold" : "shop"}" data-k="${u.k}"><span class="ci">${sprite(u.icon)}</span><b>${u.name} ${lv}/5</b><small>${u.desc}</small><small>${maxed ? "Maxed" : cost + " Glory"}</small></button>`; }).join("");
-  $("hallBox").innerHTML = `<h2>Training Hall</h2><p>You have <b>${META.glory}</b> Glory. ${msg || "Finish runs to earn more."}</p><div class="choices cards">${cards}</div>`;
+  const rk = META.rank || 0, maxed = allMaxed();
+  const perks = UPG.map(u => { const lv = META.up[u.k] || 0, cost = 15 * (lv + 1), done = lv >= 5;
+    return `<button class="card ${done ? "sold" : "shop"}" data-k="${u.k}"><span class="ci">${sprite(u.icon)}</span><b>${u.name} ${lv}/5</b><small>${u.desc}</small><small>${done ? "Maxed" : cost + " Glory"}</small></button>`; }).join("");
+  const sup = SUPPLIES.map(x => `<button class="card shop" data-s="${x.k}"><span class="ci">${sprite(POWERS[x.k].icon)}</span><b>${POWERS[x.k].name}</b><small>${x.cost} Glory</small></button>`).join("");
+  const packed = META.pack.length ? META.pack.map(k => sprite(POWERS[k].icon)).join("") : "empty";
+  const mastery = maxed
+    ? `<h3>Mastery (rank ${rk})</h3><p>Every rank is permanent: +5 max HP, +2% damage, +2% time, +5 starting gold. You have +${5*rk} HP, +${2*rk}% damage, +${2*rk}% time, +${5*rk} gold.</p>
+       <div class="choices cards"><button class="card boss" data-m="1"><b>Rank ${rk} → ${rk + 1}</b><small>Never-ending upgrade</small><small>${rankCost()} Glory</small></button></div>`
+    : `<h3>Mastery</h3><p>Max every perk to unlock Mastery ranks: permanent upgrades that never run out.</p>`;
+  $("hallBox").innerHTML = `<h2>Training Hall</h2><p>You have <b>${META.glory}</b> Glory. ${msg || "Finish runs to earn more."}</p>
+    <h3>Perks</h3><div class="choices cards">${perks}</div>
+    <h3>Supplies: start your next solo run with them (${META.pack.length}/2 packed: ${packed})</h3><div class="choices cards">${sup}</div>${mastery}`;
   $("hallBox").onclick = e => {
     const b = e.target.closest("button"); if(!b) return;
-    const k = b.dataset.k, lv = META.up[k] || 0, cost = 15 * (lv + 1);
-    if(lv >= 5) return hall("Already maxed.");
-    if(META.glory < cost) return hall("Not enough Glory.");
-    META.glory -= cost; META.up[k] = lv + 1; saveMeta(); hall("Upgraded!");
+    if(b.dataset.k){
+      const k = b.dataset.k, lv = META.up[k] || 0, cost = 15 * (lv + 1);
+      if(lv >= 5) return hall("Already maxed.");
+      if(META.glory < cost) return hall("Not enough Glory.");
+      META.glory -= cost; META.up[k] = lv + 1; saveMeta(); return hall("Upgraded!");
+    }
+    if(b.dataset.s){
+      const x = SUPPLIES.find(q => q.k === b.dataset.s);
+      if(META.pack.length >= 2) return hall("Both supply slots are full. They are used up when your next run starts.");
+      if(META.glory < x.cost) return hall("Not enough Glory.");
+      META.glory -= x.cost; META.pack.push(x.k); saveMeta(); return hall("Packed " + POWERS[x.k].name + "!");
+    }
+    if(b.dataset.m){
+      if(!allMaxed()) return hall("Max every perk first.");
+      if(META.glory < rankCost()) return hall("Not enough Glory.");
+      META.glory -= rankCost(); META.rank = (META.rank || 0) + 1; saveMeta(); hall("Mastery rank " + META.rank + "!");
+    }
   };
   show("hall");
 }

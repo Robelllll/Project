@@ -356,3 +356,29 @@ box-shadow:inset 0 0 22px #fff,0 0 14px #7fdcff;animation:frost 1.2s forwards}
 .ghosthit{border-color:#bfe8ff;background:radial-gradient(circle,rgba(255,255,255,.9),rgba(150,190,255,.45) 60%,transparent)}
 .vig.ghost{box-shadow:inset 0 0 110px 40px rgba(170,200,255,.55)}
 .big.ghost{color:#bfe8ff}
+
+/* ---- Training Hall sections ---- */
+.res h3{font:400 11px/1.6 var(--px);margin:12px 0 0;text-align:left}
+#hallBox{max-width:1000px}
+#hallBox p{font-size:22px;margin-bottom:4px}
+#hallBox .choices{margin-top:8px;gap:10px}
+#hallBox .card{padding:8px 8px}
+#hallBox .card .ci .spr{width:36px;height:36px}
+
+/* ---- species-specific bites ---- */
+.jaw.human{background:repeating-linear-gradient(90deg,transparent 0 11px,#6a6a40 11px 12px),linear-gradient(#a82a2a 0 40%,var(--jc) 40%)}
+.bitemark{border-radius:50%;border:6px dotted #c4302a}
+.punct{width:10px;height:10px;border-radius:50%;background:var(--pc,#c4302a);box-shadow:24px 0 0 var(--pc,#c4302a)}
+.sfang{width:22px;height:70px;background:#2a1a10;clip-path:polygon(0 0,100% 0,100% 100%,70% 70%,30% 35%)}
+.poisoncloud{width:120px;height:100px;border-radius:50%;background:radial-gradient(circle,rgba(150,230,90,.8),rgba(110,60,170,.45) 60%,transparent 72%)}
+.bubble{width:12px;height:12px;border-radius:50%;border:2px solid #9be85a;background:rgba(150,230,90,.4)}
+.bloodorb{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff6a6a,#a80e1e);box-shadow:0 0 8px 2px rgba(220,20,40,.6)}
+.clawm.thin{background:linear-gradient(115deg,transparent 33%,var(--cc,#ff4a3a) 34% 36%,transparent 37% 47%,var(--cc,#ff4a3a) 48% 50%,transparent 51% 61%,var(--cc,#ff4a3a) 62% 64%,transparent 65%)}
+.pincer{width:70px;height:90px;border:14px solid #b5601f;border-right-color:transparent;border-radius:50%;box-shadow:0 0 10px rgba(255,140,40,.6)}
+.stinger{width:34px;height:90px;border-radius:30%;background:linear-gradient(#b5601f,#7a3a10)}
+.stinger::after{content:"";position:absolute;bottom:-26px;left:50%;transform:translateX(-50%);border:9px solid transparent;border-top:26px solid #2b1810;border-bottom:0}
+.venomdrop{width:10px;height:10px;border-radius:50%;background:#6fd04a;box-shadow:0 0 6px #2f7a1a}
+.tongue{width:70px;height:6px;background:#d8404a}
+.tongue::before{content:"";position:absolute;left:-10px;top:-6px;width:12px;height:18px;border-left:5px solid #d8404a;border-radius:50% 0 0 50%}
+.saliva{width:3px;height:34px;transform-origin:50% 0;background:linear-gradient(#cfe890,rgba(207,232,144,.2))}
+.debris.stone{background:#8a93a2;border-color:#3a414c}
