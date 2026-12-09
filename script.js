@@ -284,7 +284,7 @@ Object.assign(REALMS[1], {wx:{key:"sand", name:"SANDSTORM", icon:"🌪️", msg:
 Object.assign(REALMS[2], {wx:{key:"snow", name:"BLIZZARD", icon:"🌨️", msg:"🌨️ Blizzard! Driving snow hides some letters.", tip:"A blizzard hides some letters until you type them. The first, last and every third letter stay visible."}});
 Object.assign(REALMS[3], {wx:{key:"ash", name:"ASH CLOUD", icon:"🌋", msg:"🌋 Ash cloud! Falling ash hides some letters.", tip:"An ash cloud hides some letters until you type them. The first, last and every third letter stay visible."}});
 Object.assign(REALMS[4], {wx:{key:"fog", name:"FOG", icon:"🌫️", msg:"🌫️ Fog! Some letters are hidden.", tip:"Fog hides some letters until you type them. The first, last and every third letter stay visible."}});
-REALMS[3].bossScale = 1.40;   // the Lava Dragon is drawn bigger
+REALMS[3].bossScale = 1.35;   // the Lava Dragon is drawn bigger
 const curRealm = () => G.adv ? REALMS[G.realm] : REALMS[Math.floor((G.level - 1) / 5) % REALMS.length];
 // Enemy personalities (order matches each realm's enemy list)
 const TRAITS = {
@@ -524,10 +524,11 @@ function nextRound(){
   const bm = G.mode==="single" && G.p[1].boss ? bossMove() : "";
   const sg = bossSig();
   $("msg").textContent = [G.gold && "✨ Golden word! Finish it for a power-up.", G.fog && curRealm().wx.msg, G.rev && (G.mode === "single" && G.p[1].sig === "curse" ? "🏺 The Pharaoh cursed your word! Type it BACKWARDS (+50% damage, +1.5s)." : "🔄 Mirror! Type it BACKWARDS (+50% damage, +1.5s)."), G.charging && "⚠️ SLAM incoming! Finish fast to interrupt it.", sg, bm].filter(Boolean).join(" ");
+  const lowCls = G.mode === "single" && G.p[1].boss && G.p[1].rounds === 1 ? " low" : "";   // on a boss's first round, the round pop sits lower so it never overlaps "BOSS FIGHT!"
   if(G.charging){ bigPop("SLAM INCOMING!", "red"); tip("slam", "A boss slam is coming. Finish the word quickly to interrupt it, or it hits hard."); }
-  else if(G.rev && !(G.mode === "single" && G.p[1].sig === "curse")) bigPop("MIRROR!", "purple");
-  else if(G.gold) bigPop("GOLDEN WORD!", "gold");
-  else if(G.fog) bigPop(curRealm().wx.name + "!", "fog " + curRealm().wx.key);
+  else if(G.rev && !(G.mode === "single" && G.p[1].sig === "curse")) bigPop("MIRROR!", "purple" + lowCls);
+  else if(G.gold) bigPop("GOLDEN WORD!", "gold" + lowCls);
+  else if(G.fog) bigPop(curRealm().wx.name + "!", "fog " + curRealm().wx.key + lowCls);
   if(G.gold) tip("gold", "Golden words drop a power-up. Press 1, 2 or 3 (or click it) to use one.");
   if(G.rev) tip("rev2", "Mirror round: type the word BACKWARDS, from its LAST letter to its FIRST. The next letter to type is highlighted. You get +50% damage and +1.5 seconds.");
   if(G.fog) tip("wx_" + curRealm().wx.key, curRealm().wx.tip);
@@ -1288,20 +1289,92 @@ if(typeof MutationObserver !== "undefined"){
     .observe(document.body, {childList:true, subtree:true, characterData:true});
 }
 
-// ---------- 2. How to play ----------
-function howto(){
-  try{ localStorage.setItem("keystrikeSeen", "1"); }catch(e){}
-  $("howtoBox").innerHTML = `<h2>How to play</h2>
-    <p><b>Type the word</b> on your side before the bar runs out. Faster and cleaner typing deals more damage. The word must be typed 100% correctly to hit. If it is incomplete or has a wrong letter, the enemy strikes (in PvP, under 60% counts as a miss).</p>
-    <p><b>The red bar at the top is the enemy's attack.</b> Finish the word before it empties, or the enemy strikes. Each enemy has a trait: <b>Quick</b> gives you less time and hits softer, <b>Heavy</b> gives you more time but hits hard, <b>Venom</b> poisons you, <b>Drain</b> heals itself.</p>
-    <p><b>Golden words</b> drop power-ups. Press <b>1, 2, 3</b> (or click) to use them: ❄️ Freeze adds time, 💣 Bomb doubles your next hit, 💚 Heal restores HP, 🛡️ Shield blocks a hit.</p>
-    <p><b>Combos:</b> 5 hits in a row starts 🔥 Fury (double damage). A 100% accurate word finished fast is a ⭐ Perfect strike.</p>
-    <p><b>Twists:</b> 🔄 Mirror rounds: a purple banner appears and you must type the word BACKWARDS, from its last letter to its first. The next letter is highlighted, and you get +50% damage and +1.5 seconds. 🌫️ Weather hides some of the letters: leaf storm, sandstorm, blizzard, ash cloud or fog, depending on the realm.</p>
-    <p><b>Bosses</b> start with a shield, use power-ups, and each has a signature ability: the Treant regrows, the Pharaoh curses your words, the Frost Giant freezes your typing box, the Lava Dragon enrages at half HP, and the King's guards raise shields around him. When you see ⚠️ SLAM, finish the word fast to interrupt it.</p>
-    <p><b>Adventure:</b> pick a hero, choose your path (fight, elite, campfire, chest, shop), beat each realm's guardian and win back all 5 Lost Words. Finished runs earn Glory to spend in the Training Hall: perks, one-run Supplies, and (once every perk is maxed) Mastery ranks that keep making you stronger.</p>
-    <button id="hwBack">Got it</button>`;
-  $("hwBack").onclick = () => show("menu"); show("howto");
+// ---------- 2. How to play: a step-by-step visual guide (pictures + short videos in the "guide" folder) ----------
+const GUIDE = [
+  {t:"1. Pick your hero", m:[["img","guide/hero.png","Adventure starts by choosing a hero."]], b:[
+    "Each hero begins the journey with a different advantage.",
+    "🛡️ <b>Knight:</b> +30 max HP and a Shield.",
+    "🧙 <b>Wizard:</b> many more golden words and a Bomb.",
+    "🥷 <b>Rogue:</b> +15% time on every word and a Freeze."]},
+  {t:"2. Cross five realms", m:[["img","guide/realm.png","The map shows where you are."]], b:[
+    "The Word Thief stole the five Lost Words. Beat the guardian at the end of each realm to win one back.",
+    "The top row shows your realms. The numbered boxes show your stage: 1, 2, 3, then the 👑 guardian.",
+    "The status row shows your HP, gold 🪙, damage bonus and power-ups. You can carry 3 power-ups."]},
+  {t:"3. Choose your path", m:[["img","guide/paths.png","Before every stage you pick one of two paths."]], b:[
+    "⚔️ <b>Fight:</b> a normal enemy. Earn gold.",
+    "💀 <b>Elite:</b> a tougher enemy that drops gold and a power-up.",
+    "🏕️ <b>Campfire:</b> rest and recover 30 HP.",
+    "🎁 <b>Chest:</b> a free power-up (but sometimes trapped).",
+    "🛒 <b>Shop:</b> spend your gold on upgrades."]},
+  {t:"4. Rest, loot and shop", m:[["img","guide/camp.png","A campfire."],["vid","guide/clip-shop.mp4","The shop."]], two:true, b:[
+    "The campfire heals 30 HP and cures poison.",
+    "A chest gives a free power-up, but 1 in 4 is trapped and costs 10 HP.",
+    "The shop sells 4 random items at random prices. The stock changes every visit, and a reroll costs 10 🪙.",
+    "Enemies drop gold. Spend it before the guardian."]},
+  {t:"5. The typing battle", m:[["img","guide/battle.png","Type the word under your hero."]], b:[
+    "Type the word before the orange <b>ENEMY ATTACK</b> bar runs out.",
+    "The word must be <b>100% correct</b> to hit. If it is unfinished or has a wrong letter, the enemy strikes you.",
+    "Faster typing means more damage. A flawless, fast word is a ⭐ <b>Perfect</b> strike (+25%).",
+    "5 hits in a row start 🔥 <b>Fury</b>: your next 2 hits do double damage.",
+    "The tag by an enemy's name shows how it fights: <b>Quick</b> gives you less time, <b>Heavy</b> hits hard, <b>Venom</b> poisons you, <b>Drain</b> heals itself."]},
+  {t:"6. Golden words and power-ups", m:[["vid","guide/clip-powerups.mp4","Finish a golden word to win a power-up."]], b:[
+    "A word with a gold banner and golden letters drops a random power-up when you finish it.",
+    "Press <b>1, 2 or 3</b> (or click) to use a power-up.",
+    "❄️ <b>Freeze:</b> +4 seconds on the timer.",
+    "💣 <b>Bomb:</b> your next hit does double damage and explodes.",
+    "💚 <b>Heal:</b> +25 HP and cures poison.",
+    "🛡️ <b>Shield:</b> blocks one hit."]},
+  {t:"7. Mirror words and weather", m:[["vid","guide/clip-mirror.mp4","Mirror round: type it backwards."],["vid","guide/clip-weather.mp4","Sandstorm: some letters are hidden."]], two:true, b:[
+    "🔄 <b>Mirror:</b> a purple banner appears. Type the word <b>backwards</b>, from its last letter to its first. The next letter is highlighted. You get +50% damage and +1.5 seconds.",
+    "🌫️ <b>Weather</b> hides some letters until you type them. The first, last and every third letter stay visible.",
+    "Each realm has its own weather: leaf storm, sandstorm, blizzard, ash cloud and fog."]},
+  {t:"8. Face the guardians", m:[["vid","guide/clip-boss.mp4","A boss slam is coming: finish fast!"]], b:[
+    "Bosses start with a shield and use their own power-ups.",
+    "⚠️ <b>SLAM:</b> when a slam is coming, finish the word fast to interrupt it.",
+    "Each guardian has an ability: the Treant regrows, the Pharaoh curses your words, the Frost Giant freezes your typing box, the Lava Dragon enrages at half HP, and the King raises guards with shields.",
+    "Stock up on power-ups and gold before you face one."]},
+  {t:"9. Other modes", solo:true, b:[
+    "<b>Endless:</b> fight enemy after enemy until you fall. A boss comes every 5 levels (a Mega Boss every 10) and the words get harder.",
+    "<b>PvP:</b> two players race to type the same word. Click your box or press Tab to switch. Press 1–3 in your own box to use a power-up. The first clean finish hits, and under 60% accuracy counts as a fumble."]},
+  {t:"10. Glory and the Training Hall", solo:true, b:[
+    "Finished runs earn <b>Glory</b>. Winning an Adventure earns the most.",
+    "Spend it on <b>perks</b> (up to level 5): ❤️ Toughness, ⏱️ Focus, 🪙 Treasure and ⚔️ Might.",
+    "<b>Supplies:</b> pack up to 2 power-ups to start your next run with.",
+    "<b>Mastery:</b> once every perk is maxed, buy permanent ranks that never run out."]},
+  {t:"Watch a full run", m:[["vid","guide/full-run.mp4","A whole Adventure, from the Whispering Forest to the Dark Castle (about 6 minutes).", true]], b:[
+    "Watch how a full Adventure plays out.",
+    "You can pause, rewind and skip ahead."]}
+];
+function guideMedia(m){
+  const cap = m[2] ? `<figcaption>${m[2]}</figcaption>` : "";
+  if(m[0] === "img") return `<figure><img src="${encodeURI(m[1])}" alt="" onload="autoFit()">${cap}</figure>`;
+  const opts = m[3] ? 'controls preload="metadata"' : "autoplay loop muted playsinline";
+  return `<figure><video src="${encodeURI(m[1])}" ${opts} onloadedmetadata="autoFit()"></video>${cap}</figure>`;
 }
+function howto(p = 0){
+  try{ localStorage.setItem("keystrikeSeen", "1"); }catch(e){}
+  p = Math.max(0, Math.min(GUIDE.length - 1, p));
+  const g = GUIDE[p], last = p === GUIDE.length - 1;
+  const media = g.m ? `<div class="gm${g.two ? " two" : ""}">${g.m.map(guideMedia).join("")}</div>` : "";
+  $("howtoBox").innerHTML = `<h2>How to play</h2>
+    <div class="gd${g.solo ? " solo" : ""}">${media}<div class="gt"><h3 class="gtitle">${g.t}</h3><ul>${g.b.map(x => `<li>${x}</li>`).join("")}</ul></div></div>
+    <div class="gnav"><button class="ghost" data-g="prev" style="visibility:${p ? "visible" : "hidden"}">◀ Back</button>
+      <span class="gdots">${GUIDE.map((_, i) => `<i data-p="${i}" class="${i === p ? "on" : ""}"></i>`).join("")}</span>
+      <button data-g="next">${last ? "Got it" : "Next ▶"}</button></div>`;
+  $("howtoBox").onclick = e => {
+    const b = e.target.closest("button"), d = e.target.closest("i[data-p]");
+    if(d) return howto(+d.dataset.p);
+    if(!b) return;
+    if(b.dataset.g === "prev") howto(p - 1);
+    else if(last) show("menu"); else howto(p + 1);
+  };
+  show("howto"); autoFit();
+}
+document.addEventListener("keydown", e => {
+  if(!$("howto").classList.contains("on")) return;
+  const cur = [...$("howtoBox").querySelectorAll(".gdots i")].findIndex(i => i.classList.contains("on"));
+  if(e.key === "ArrowRight") howto(cur + 1); else if(e.key === "ArrowLeft") howto(cur - 1);
+});
 
 // ---------- 6. Glory and the Training Hall (kept between runs) ----------
 let META = {glory:0, rank:0, pack:[], up:{hp:0, time:0, gold:0, dmg:0}};
@@ -1353,7 +1426,7 @@ function hall(msg = ""){
   };
   show("hall");
 }
-$("bHow").onclick = howto;
+$("bHow").onclick = () => howto(0);
 $("bHall").onclick = () => hall();
 try{ if(!localStorage.getItem("keystrikeSeen")) howto(); }catch(e){}
 
