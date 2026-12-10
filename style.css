@@ -462,3 +462,84 @@ box-shadow:inset 0 0 22px #fff,0 0 14px #7fdcff;animation:frost 1.2s forwards}
 .gnav{display:flex;align-items:center;justify-content:center;gap:20px;margin-top:14px}
 .gdots i{display:inline-block;width:12px;height:12px;border:3px solid var(--ink);margin:0 3px;cursor:pointer;background:var(--parch)}
 .gdots i.on{background:var(--gold)}
+
+/* ---- Guide layout: picture/video on top, guide text underneath ---- */
+.gd{display:flex;flex-direction:column;align-items:stretch;gap:10px;grid-template-columns:none}
+.gd.solo{padding:10px 40px}
+.gm{display:flex;justify-content:center;align-items:flex-start;gap:14px}
+.gm figure{margin:0;display:flex;flex-direction:column;align-items:center;min-width:0}
+.gm img,.gm video{width:auto;height:auto;max-width:100%;max-height:350px;object-fit:contain}
+.gm.two img,.gm.two video{max-height:300px}
+.gt{text-align:left}
+.gt .gtitle{margin:2px 0 6px}
+.gt ul{font-size:22px;line-height:1.1}
+.gt ul.cols{column-count:2;column-gap:30px}
+.gt li{break-inside:avoid;margin-bottom:5px}
+.gd.solo .gt ul{font-size:27px;column-count:1}
+
+/* ================= How to play: illustrated manual ================= */
+#howtoBox{max-width:1180px;padding:12px 22px 14px}
+.gh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.gh .chip{flex:none;background:var(--teal);color:var(--hi);font:400 9px var(--px);padding:5px 8px;border:3px solid var(--ink)}
+#howtoBox .gh h3{flex:1;margin:0;text-align:center;font:400 18px/1.3 var(--px);color:var(--ink)}
+.gh .gp{flex:none;width:112px;text-align:right;font:400 9px var(--px);color:var(--mut)}
+.gmw{display:flex;justify-content:center;align-items:flex-start;gap:16px;margin-bottom:10px}
+.mf{margin:0;display:inline-block;min-width:0;border:4px solid var(--ink);background:#1a0f0a;box-shadow:4px 4px 0 rgba(0,0,0,.4)}
+.mbar{display:flex;align-items:center;gap:5px;padding:4px 8px;background:var(--ink);color:var(--hi);font:400 9px var(--px);text-align:left;white-space:nowrap}
+.mbar i{width:8px;height:8px;background:#c4452d}.mbar i:nth-child(2){background:var(--gold)}.mbar i:nth-child(3){background:var(--green)}
+.mbar span{margin-left:6px}
+.mw{position:relative;display:block;line-height:0;width:max-content;max-width:100%}
+.mw img,.mw video{display:block;width:auto;height:auto;max-width:100%;max-height:285px}
+.gmw .mf:only-child .mw img,.gmw .mf:only-child .mw video{max-height:300px}
+.mf.full .mw video{max-height:420px}
+.mk{position:absolute;border:3px solid var(--gold);box-shadow:0 0 0 2px rgba(0,0,0,.55),0 0 10px rgba(255,200,60,.7);animation:mkp 1.6s ease-in-out infinite}
+.mk b{position:absolute;left:-12px;top:-12px;width:22px;height:22px;border-radius:50%;background:var(--gold);border:3px solid var(--ink);font:400 10px/16px var(--px);color:var(--ink);text-align:center}
+.mk.hot{border-color:#fff;background:rgba(255,230,120,.28)}
+@keyframes mkp{50%{box-shadow:0 0 0 2px rgba(0,0,0,.55),0 0 18px 4px rgba(255,200,60,.95)}}
+.sg{display:grid;grid-template-columns:repeat(var(--c,3),1fr);gap:8px;text-align:left}
+.gs{display:flex;gap:10px;align-items:flex-start;background:var(--hi);border:3px solid var(--ink);padding:6px 10px;box-shadow:inset -3px -3px 0 var(--shade);transition:transform .1s}
+.gs.hot{background:#ffe9a8;transform:translateY(-2px)}
+.sn{flex:none;width:26px;height:26px;border-radius:50%;background:var(--gold);border:3px solid var(--ink);font:400 11px/20px var(--px);text-align:center}
+.si{flex:none;font-size:28px;line-height:1}
+.si .emo{width:32px;height:32px}
+#howtoBox .gs > div > b{font:400 11px/1.5 var(--px);display:block}
+#howtoBox .gs p b{font-family:inherit;font-weight:700}
+#howtoBox .gs p{margin:2px 0 0;font-size:20px;line-height:1.05}
+kbd{display:inline-block;min-width:22px;padding:0 5px;margin:0 1px;border:3px solid var(--ink);border-bottom-width:5px;background:#fff7dc;font:400 11px/16px var(--px);text-align:center}
+.tipbox{display:flex;gap:10px;align-items:center;margin-top:8px;padding:6px 12px;text-align:left;background:#fff7dc;border:3px solid var(--ink);border-left:10px solid var(--gold);font-size:21px;line-height:1.05}
+.gtabs{display:inline-flex;gap:4px}
+.tb{width:24px;height:24px;border:3px solid var(--ink);background:var(--parch);font:400 9px/18px var(--px);text-align:center;cursor:pointer}
+.tb:hover{background:var(--hi)}
+.tb.on{background:var(--gold)}
+
+/* ---- Training Hall v2 ---- */
+.hhead{display:flex;justify-content:space-between;align-items:center;margin:2px 0 4px;padding:6px 14px;background:var(--wood);color:var(--hi);border:4px solid var(--ink);box-shadow:inset -4px -4px 0 #5e3a16,inset 4px 4px 0 #b57f3f}
+.hhead .gl{display:flex;align-items:center;gap:8px;font:400 15px var(--px)}
+.hhead .gl .spr,.hhead .gl .emo{width:28px;height:28px}
+.hhead .gl b{color:var(--gold);font-weight:400}
+.hhead .rk{font:400 10px var(--px);color:#f0dca8}
+#hallBox .hmsg{margin:4px 0;font-size:22px}
+#hallBox .hmsg.flash{animation:hflash .6s steps(3)}
+@keyframes hflash{from{background:var(--gold)}}
+.hb{margin:4px 0 6px;padding:3px 10px;background:#fff7dc;border:3px dotted var(--shade);font-size:21px}
+.hb b{font-weight:400;color:var(--mut)}
+.hsec{display:flex;align-items:baseline;gap:10px;margin:10px 0 0;padding:3px 10px;background:var(--ink);color:var(--hi);font:400 11px var(--px);text-align:left}
+.hsec small{font:400 19px var(--vt);color:#f0dca8}
+.pips{display:flex;gap:4px;justify-content:center}
+.pip{width:14px;height:14px;border:3px solid var(--ink);background:var(--parch)}
+.pip.on{background:var(--gold)}
+.card.afford{border-top-color:var(--gold)}
+.card.afford .cost{color:#2f7a1a}
+.card.poor{opacity:.6;filter:saturate(.55)}
+.card.poor .cost{color:#a82a2a}
+.card.afford:hover{box-shadow:inset -4px -4px 0 var(--shade),0 0 14px 3px rgba(255,200,60,.8)}
+.slotrow{display:flex;align-items:center;gap:8px;margin:6px 0 2px;font-size:22px}
+.slot{width:46px;height:46px;border:3px dashed var(--ink);background:#fff7dc;display:grid;place-items:center}
+.slot.full{border-style:solid;background:var(--hi);cursor:pointer}
+.slot.full:hover{background:#ffe9a8}
+.slot .spr,.slot .emo{width:32px;height:32px}
+.mrow{display:flex;align-items:center;gap:14px;margin-top:6px;text-align:left}
+.mtxt{flex:1;font-size:22px;line-height:1.05}
+.mrow .card{min-width:240px;border-top-color:var(--ink)}
+.mbarx{height:12px;border:3px solid var(--ink);background:var(--ink);margin:6px 0 2px;max-width:360px}
+.mbarx i{display:block;height:100%;background:var(--gold)}

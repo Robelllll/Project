@@ -29,6 +29,13 @@ function pixelSprite(e, n = 16){
   try{
     const c = document.createElement("canvas"); c.width = c.height = n;
     const x = c.getContext("2d");
+    if(e === "🪙"){
+      const r = n/2, px = (col, rad) => { x.fillStyle = col; x.beginPath(); x.arc(r, r, rad, 0, 7); x.fill(); };
+      px("#7a4a00", r - 1); px("#e8b030", r - 2.5); px("#ffd966", r - 4.5); px("#e8b030", r - 5.5);
+      x.fillStyle = "#b57f14"; x.fillRect(r - n/12, r - n/4, n/6, n/2);
+      const d = x.getImageData(0, 0, n, n); for(let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] > 110 ? 255 : 0; x.putImageData(d, 0, 0);
+      return spriteCache[key] = `<img class="spr" src="${c.toDataURL()}" alt="">`;
+    }
     x.font = (n - 2) + 'px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
     x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(e, n/2, n/2 + 1);
     const d = x.getImageData(0, 0, n, n);
@@ -51,14 +58,15 @@ const ICONS = {
   "❄":["freeze","freeze.gif","freeze.avif"],
   "💣":["bomb","bomb.gif"],
   "🛡":["shield","shield (powerup).gif","shield__powerup_.gif","shield (powerup).jpg"],
-  "💚":["heart","heart.gif"], "❤":["heart","heart.gif"]
+  "💚":["heart","heart.gif"], "❤":["heart","heart.gif"],
+  "🪙":["coin","coin.gif"]
 };
 function sprite(e, n = 16){
   const ic = ICONS[e.replace(/\uFE0F/g, "")];
   if(!ic) return pixelSprite(e, n);
-  const files = ic.slice(1), enc = f => encodeURI(PATHS.icon + f);
-  const alts = files.slice(1).map(enc).join("|");
-  return `<img class="spr" data-ico="${ic[0]}" src="${enc(files[0])}" data-alt="${alts}" alt="" onerror="icoErr(this,'${e}')">`;
+  const files = ic.slice(1);
+  const tries = [...files.map(f => encodeURI(PATHS.icon + f)), ...files.map(f => encodeURI(f))];   // "powerup & shop/" first, then the main folder
+  return `<img class="spr" data-ico="${ic[0]}" src="${tries[0]}" data-alt="${tries.slice(1).join("|")}" alt="" onerror="icoErr(this,'${e}')">`;
 }
 function icoErr(img, e){
   if(img.dataset.alt){
@@ -1289,90 +1297,91 @@ if(typeof MutationObserver !== "undefined"){
     .observe(document.body, {childList:true, subtree:true, characterData:true});
 }
 
-// ---------- 2. How to play: a step-by-step visual guide (pictures + short videos in the "guide" folder) ----------
+// ---------- 2. How to play: an illustrated manual. Numbered markers on the pictures match numbered step cards. ----------
+// Marker boxes are in % of the picture: {n, x, y, w, h}. Hover a step card (or a marker) and its partner lights up.
 const GUIDE = [
-  {t:"1. Pick your hero", m:[["img","guide/hero.png","Adventure starts by choosing a hero."]], b:[
-    "Each hero begins the journey with a different advantage.",
-    "🛡️ <b>Knight:</b> +30 max HP and a Shield.",
-    "🧙 <b>Wizard:</b> many more golden words and a Bomb.",
-    "🥷 <b>Rogue:</b> +15% time on every word and a Freeze."]},
-  {t:"2. Cross five realms", m:[["img","guide/realm.png","The map shows where you are."]], b:[
-    "The Word Thief stole the five Lost Words. Beat the guardian at the end of each realm to win one back.",
-    "The top row shows your realms. The numbered boxes show your stage: 1, 2, 3, then the 👑 guardian.",
-    "The status row shows your HP, gold 🪙, damage bonus and power-ups. You can carry 3 power-ups."]},
-  {t:"3. Choose your path", m:[["img","guide/paths.png","Before every stage you pick one of two paths."]], b:[
-    "⚔️ <b>Fight:</b> a normal enemy. Earn gold.",
-    "💀 <b>Elite:</b> a tougher enemy that drops gold and a power-up.",
-    "🏕️ <b>Campfire:</b> rest and recover 30 HP.",
-    "🎁 <b>Chest:</b> a free power-up (but sometimes trapped).",
-    "🛒 <b>Shop:</b> spend your gold on upgrades."]},
-  {t:"4. Rest, loot and shop", m:[["img","guide/camp.png","A campfire."],["vid","guide/clip-shop.mp4","The shop."]], two:true, b:[
-    "The campfire heals 30 HP and cures poison.",
-    "A chest gives a free power-up, but 1 in 4 is trapped and costs 10 HP.",
-    "The shop sells 4 random items at random prices. The stock changes every visit, and a reroll costs 10 🪙.",
-    "Enemies drop gold. Spend it before the guardian."]},
-  {t:"5. The typing battle", m:[["img","guide/battle.png","Type the word under your hero."]], b:[
-    "Type the word before the orange <b>ENEMY ATTACK</b> bar runs out.",
-    "The word must be <b>100% correct</b> to hit. If it is unfinished or has a wrong letter, the enemy strikes you.",
-    "Faster typing means more damage. A flawless, fast word is a ⭐ <b>Perfect</b> strike (+25%).",
-    "5 hits in a row start 🔥 <b>Fury</b>: your next 2 hits do double damage.",
-    "The tag by an enemy's name shows how it fights: <b>Quick</b> gives you less time, <b>Heavy</b> hits hard, <b>Venom</b> poisons you, <b>Drain</b> heals itself."]},
-  {t:"6. Golden words and power-ups", m:[["vid","guide/clip-powerups.mp4","Finish a golden word to win a power-up."]], b:[
-    "A word with a gold banner and golden letters drops a random power-up when you finish it.",
-    "Press <b>1, 2 or 3</b> (or click) to use a power-up.",
-    "❄️ <b>Freeze:</b> +4 seconds on the timer.",
-    "💣 <b>Bomb:</b> your next hit does double damage and explodes.",
-    "💚 <b>Heal:</b> +25 HP and cures poison.",
-    "🛡️ <b>Shield:</b> blocks one hit."]},
-  {t:"7. Mirror words and weather", m:[["vid","guide/clip-mirror.mp4","Mirror round: type it backwards."],["vid","guide/clip-weather.mp4","Sandstorm: some letters are hidden."]], two:true, b:[
-    "🔄 <b>Mirror:</b> a purple banner appears. Type the word <b>backwards</b>, from its last letter to its first. The next letter is highlighted. You get +50% damage and +1.5 seconds.",
-    "🌫️ <b>Weather</b> hides some letters until you type them. The first, last and every third letter stay visible.",
-    "Each realm has its own weather: leaf storm, sandstorm, blizzard, ash cloud and fog."]},
-  {t:"8. Face the guardians", m:[["vid","guide/clip-boss.mp4","A boss slam is coming: finish fast!"]], b:[
-    "Bosses start with a shield and use their own power-ups.",
-    "⚠️ <b>SLAM:</b> when a slam is coming, finish the word fast to interrupt it.",
-    "Each guardian has an ability: the Treant regrows, the Pharaoh curses your words, the Frost Giant freezes your typing box, the Lava Dragon enrages at half HP, and the King raises guards with shields.",
-    "Stock up on power-ups and gold before you face one."]},
-  {t:"9. Other modes", solo:true, b:[
-    "<b>Endless:</b> fight enemy after enemy until you fall. A boss comes every 5 levels (a Mega Boss every 10) and the words get harder.",
-    "<b>PvP:</b> two players race to type the same word. Click your box or press Tab to switch. Press 1–3 in your own box to use a power-up. The first clean finish hits, and under 60% accuracy counts as a fumble."]},
-  {t:"10. Glory and the Training Hall", solo:true, b:[
-    "Finished runs earn <b>Glory</b>. Winning an Adventure earns the most.",
-    "Spend it on <b>perks</b> (up to level 5): ❤️ Toughness, ⏱️ Focus, 🪙 Treasure and ⚔️ Might.",
-    "<b>Supplies:</b> pack up to 2 power-ups to start your next run with.",
-    "<b>Mastery:</b> once every perk is maxed, buy permanent ranks that never run out."]},
-  {t:"Watch a full run", m:[["vid","guide/full-run.mp4","A whole Adventure, from the Whispering Forest to the Dark Castle (about 6 minutes).", true]], b:[
-    "Watch how a full Adventure plays out.",
-    "You can pause, rewind and skip ahead."]}
+  {ch:"Hero", t:"Pick your hero", cols:3,
+   media:[{src:"guide/hero.png", label:"Hero select", marks:[{n:1,x:1.5,y:61,w:31,h:37},{n:2,x:34.5,y:61,w:31,h:37},{n:3,x:67.5,y:61,w:31,h:37}]}],
+   steps:[{n:1,h:"Knight",p:"+30 max HP, and you start with a Shield."},{n:2,h:"Wizard",p:"Many more golden words, and you start with a Bomb."},{n:3,h:"Rogue",p:"+15% time on every word, and you start with a Freeze."}],
+   tip:"Not sure? The Wizard is a friendly first pick: golden words give you extra power-ups to practice with."},
+  {ch:"Map", t:"Read the map", cols:2,
+   media:[{src:"guide/realm.png", label:"Realm map", marks:[{n:1,x:36,y:23.5,w:28,h:7.5},{n:2,x:38.5,y:31.5,w:23,h:7},{n:3,x:22,y:43,w:56,h:7.5},{n:4,x:1.5,y:88,w:97,h:9}]}],
+   steps:[{n:1,h:"Realms",p:"Five realms, five Lost Words. Beat the guardian at the end of each realm to win one back."},{n:2,h:"Stages",p:"Clear stages 1, 2 and 3, then face the 👑 guardian."},{n:3,h:"Status",p:"Your HP, gold 🪙, damage bonus and power-ups. You can carry 3."},{n:4,h:"Continue",p:"Press the gold button to go on."}],
+   tip:"Your power-ups and upgrades come with you into every fight."},
+  {ch:"Paths", t:"Choose a path", cols:5,
+   media:[{src:"guide/paths.png", label:"Choose your path", marks:[{n:1,x:1.5,y:68,w:47,h:30},{n:2,x:51,y:68,w:47.5,h:30}]}],
+   steps:[{icon:"⚔️",h:"Fight",p:"A normal enemy. Earn gold."},{icon:"💀",h:"Elite",p:"Tougher, but drops gold and a power-up."},{icon:"🏕️",h:"Campfire",p:"Recover 30 HP and cure poison."},{icon:"🎁",h:"Chest",p:"A free power-up. 1 in 4 is trapped (−10 HP)."},{icon:"🛒",h:"Shop",p:"Spend your gold on upgrades."}],
+   tip:"Before every stage you pick one of two paths (1 and 2). Choose by what you need most: HP, gold or power-ups."},
+  {ch:"Shop", t:"Rest, loot and shop", cols:2,
+   media:[{src:"guide/camp.png", label:"Campfire", marks:[{n:1,x:22,y:50,w:56,h:7.5}]},{type:"vid",src:"guide/clip-shop.mp4", label:"The shop", marks:[{n:2,x:6,y:54,w:91,h:26},{n:3,x:6,y:82,w:91,h:7}]}],
+   steps:[{n:1,h:"Campfire",p:"Recovers 30 HP and cures poison. Watch your HP here."},{n:2,h:"Shop stock",p:"4 random items at random prices. New stock every visit."},{n:3,h:"Reroll",p:"Don't like the stock? A reroll costs 10 🪙."},{icon:"🪙",h:"Gold",p:"Won in fights. Spend it before the guardian."}],
+   tip:"Items you buy (like +15% damage) last for the rest of the run."},
+  {ch:"Battle", t:"The typing battle", cols:3,
+   media:[{src:"guide/battle.png", label:"A fight", marks:[{n:1,x:4,y:11.5,w:93.6,h:3},{n:2,x:5.8,y:18.5,w:44.5,h:12},{n:3,x:51.5,y:18.5,w:44.5,h:12},{n:4,x:24.4,y:30.5,w:7,h:7.5},{n:5,x:5.8,y:68,w:44.5,h:20}]}],
+   steps:[{n:1,h:"Enemy attack bar",p:"Finish the word before this orange bar empties."},{n:2,h:"Your HP",p:"If it reaches 0, the run is over."},{n:3,h:"The enemy",p:"<b>Quick:</b> less time. <b>Heavy:</b> hits hard. <b>Venom:</b> poisons. <b>Drain:</b> heals itself."},{n:4,h:"Power-ups",p:"Press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> to use one."},{n:5,h:"Type the word",p:"It must be exact. A wrong or missing letter lets the enemy strike."}],
+   tip:"⭐ Fast and flawless is a <b>Perfect</b> strike (+25%). 5 hits in a row start 🔥 <b>Fury</b>: your next 2 hits do double damage."},
+  {ch:"Power-ups", t:"Golden words and power-ups", cols:3,
+   media:[{type:"vid",src:"guide/clip-powerups.mp4", label:"Using power-ups", marks:[{n:1,x:24,y:33,w:14,h:6.5},{n:2,x:11,y:74,w:39,h:14}]}],
+   steps:[{n:1,h:"Your slots",p:"Press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> or click. You can carry 3."},{n:2,h:"Golden word",p:"Gold banner and letters. Finish it to win a random power-up."},{icon:"❄️",h:"Freeze",p:"+4 seconds on the timer."},{icon:"💣",h:"Bomb",p:"Your next hit does double damage and explodes."},{icon:"💚",h:"Heal",p:"+25 HP and cures poison."},{icon:"🛡️",h:"Shield",p:"Blocks one hit."}],
+   tip:"Save a Shield or Heal for boss fights."},
+  {ch:"Twists", t:"Mirror words and weather", cols:2,
+   media:[{type:"vid",src:"guide/clip-mirror.mp4", label:"Mirror round", marks:[{n:1,x:11.5,y:64,w:38.5,h:5.5}]},{type:"vid",src:"guide/clip-weather.mp4", label:"Weather", marks:[{n:2,x:11,y:73,w:39,h:15}]}],
+   steps:[{n:1,h:"Mirror (purple banner)",p:"Type the word <b>backwards</b>, last letter first. The next letter is highlighted. +50% damage and +1.5 seconds."},{n:2,h:"Weather",p:"Hides some letters until you type them. The first, last and every third letter stay visible."}],
+   tip:"Each realm has its own weather: 🍃 leaf storm, 🌪️ sandstorm, 🌨️ blizzard, 🌋 ash cloud and 🌫️ fog."},
+  {ch:"Bosses", t:"Face the guardians", cols:3,
+   media:[{type:"vid",src:"guide/clip-boss.mp4", label:"A boss fight", marks:[{n:1,x:51,y:20,w:40,h:12}]}],
+   steps:[{icon:"🌳",h:"Elder Treant",p:"Regrows 4% HP every round."},{icon:"🏺",h:"Sand Pharaoh",p:"Curses your words: many more mirror rounds."},{icon:"🧊",h:"Frost Giant",p:"Freezes your typing box every 3rd round."},{icon:"🐲",h:"Lava Dragon",p:"Enrages at half HP: less time, harder hits."},{icon:"👑",h:"Medieval King",p:"Royal guards raise shields around him."},{icon:"⚠️",h:"SLAM",p:"Finish the word fast to interrupt the hit."}],
+   tip:"Bosses start with a shield. Their ability is shown next to their name (1)."},
+  {ch:"Modes", t:"Other game modes", cols:2,
+   steps:[{icon:"♾️",h:"Endless",p:"Fight enemy after enemy until you fall. A boss every 5 levels, a Mega Boss every 10, and the words keep getting harder."},{icon:"⚔️",h:"PvP",p:"Two players type the same word. Click your box or press <kbd>Tab</kbd> to switch, and use <kbd>1</kbd>-<kbd>3</kbd> in your own box. The first clean finish hits; under 60% is a fumble."}],
+   tip:"Adventure is the story mode. Endless and Adventure both earn Glory."},
+  {ch:"Hall", t:"Glory and the Training Hall", cols:2,
+   steps:[{icon:"🏆",h:"Glory",p:"Earned at the end of every solo run. Winning an Adventure earns the most."},{icon:"❤️",h:"Perks",p:"Toughness, Focus, Treasure and Might: up to level 5 each."},{icon:"🧪",h:"Supplies",p:"Pack up to 2 power-ups to start your next run with."},{icon:"👑",h:"Mastery",p:"Max every perk to unlock permanent ranks that never run out."}],
+   tip:"Open the Training Hall from the main menu."},
+  {ch:"Video", t:"Watch a full run", cols:1,
+   media:[{type:"vid",src:"guide/full-run.mp4", label:"A whole Adventure (about 6 minutes)", full:true}],
+   steps:[],
+   tip:"From the Whispering Forest to the Dark Castle. You can pause, rewind and skip ahead."}
 ];
 function guideMedia(m){
-  const cap = m[2] ? `<figcaption>${m[2]}</figcaption>` : "";
-  if(m[0] === "img") return `<figure><img src="${encodeURI(m[1])}" alt="" onload="autoFit()">${cap}</figure>`;
-  const opts = m[3] ? 'controls preload="metadata"' : "autoplay loop muted playsinline";
-  return `<figure><video src="${encodeURI(m[1])}" ${opts} onloadedmetadata="autoFit()"></video>${cap}</figure>`;
+  const marks = (m.marks || []).map(k => `<span class="mk" data-n="${k.n}" style="left:${k.x}%;top:${k.y}%;width:${k.w}%;height:${k.h}%"><b>${k.n}</b></span>`).join("");
+  const el = m.type === "vid"
+    ? `<video src="${encodeURI(m.src)}" ${m.full ? 'controls preload="metadata"' : "autoplay loop muted playsinline"} onloadedmetadata="autoFit()"></video>`
+    : `<img src="${encodeURI(m.src)}" alt="" onload="autoFit()">`;
+  return `<figure class="mf${m.full ? " full" : ""}"><div class="mbar"><i></i><i></i><i></i><span>${m.type === "vid" ? "▶ DEMO" : "SCREENSHOT"} · ${m.label}</span></div><div class="mw">${el}${marks}</div></figure>`;
+}
+function guideStep(s){
+  return `<div class="gs"${s.n ? ` data-n="${s.n}"` : ""}><span class="${s.n ? "sn" : "si"}">${s.n || s.icon}</span><div><b>${s.h}</b><p>${s.p}</p></div></div>`;
 }
 function howto(p = 0){
   try{ localStorage.setItem("keystrikeSeen", "1"); }catch(e){}
   p = Math.max(0, Math.min(GUIDE.length - 1, p));
-  const g = GUIDE[p], last = p === GUIDE.length - 1;
-  const media = g.m ? `<div class="gm${g.two ? " two" : ""}">${g.m.map(guideMedia).join("")}</div>` : "";
-  $("howtoBox").innerHTML = `<h2>How to play</h2>
-    <div class="gd${g.solo ? " solo" : ""}">${media}<div class="gt"><h3 class="gtitle">${g.t}</h3><ul>${g.b.map(x => `<li>${x}</li>`).join("")}</ul></div></div>
+  const g = GUIDE[p], last = p === GUIDE.length - 1, box = $("howtoBox");
+  box.innerHTML = `<div class="gh"><span class="chip">CHAPTER ${p + 1} / ${GUIDE.length}</span><h3>${g.t}</h3><span class="gp">HOW TO PLAY</span></div>
+    ${g.media ? `<div class="gmw">${g.media.map(guideMedia).join("")}</div>` : ""}
+    ${g.steps.length ? `<div class="sg" style="--c:${g.cols || 3}">${g.steps.map(guideStep).join("")}</div>` : ""}
+    ${g.tip ? `<div class="tipbox"><span>💡</span><div>${g.tip}</div></div>` : ""}
     <div class="gnav"><button class="ghost" data-g="prev" style="visibility:${p ? "visible" : "hidden"}">◀ Back</button>
-      <span class="gdots">${GUIDE.map((_, i) => `<i data-p="${i}" class="${i === p ? "on" : ""}"></i>`).join("")}</span>
+      <span class="gtabs">${GUIDE.map((x, i) => `<span class="tb${i === p ? " on" : ""}" data-p="${i}" title="${x.ch}">${i + 1}</span>`).join("")}</span>
       <button data-g="next">${last ? "Got it" : "Next ▶"}</button></div>`;
-  $("howtoBox").onclick = e => {
-    const b = e.target.closest("button"), d = e.target.closest("i[data-p]");
-    if(d) return howto(+d.dataset.p);
+  box.onclick = e => {
+    const t = e.target.closest(".tb[data-p]"), b = e.target.closest("button");
+    if(t) return howto(+t.dataset.p);
     if(!b) return;
     if(b.dataset.g === "prev") howto(p - 1);
     else if(last) show("menu"); else howto(p + 1);
+  };
+  // Hover a step card or a marker and its partner lights up
+  box.onmouseover = e => {
+    box.querySelectorAll(".hot").forEach(x => x.classList.remove("hot"));
+    const t = e.target.closest("[data-n]");
+    if(t) box.querySelectorAll(`[data-n="${t.dataset.n}"]`).forEach(x => x.classList.add("hot"));
   };
   show("howto"); autoFit();
 }
 document.addEventListener("keydown", e => {
   if(!$("howto").classList.contains("on")) return;
-  const cur = [...$("howtoBox").querySelectorAll(".gdots i")].findIndex(i => i.classList.contains("on"));
+  const cur = [...$("howtoBox").querySelectorAll(".tb")].findIndex(i => i.classList.contains("on"));
   if(e.key === "ArrowRight") howto(cur + 1); else if(e.key === "ArrowLeft") howto(cur - 1);
 });
 
@@ -1391,20 +1400,36 @@ const UPG = [
 const SUPPLIES = [{k:"heal", cost:10},{k:"shield", cost:12},{k:"bomb", cost:12},{k:"freeze", cost:10}];
 const allMaxed = () => UPG.every(u => (META.up[u.k] || 0) >= 5);
 const rankCost = () => 100 + 40 * (META.rank || 0);
+const UPFMT = {hp:v => `+${10*v} max HP`, time:v => `+${3*v}% time`, gold:v => `+${10*v} start gold`, dmg:v => `+${3*v}% damage`};
 function hall(msg = ""){
-  const rk = META.rank || 0, maxed = allMaxed();
-  const perks = UPG.map(u => { const lv = META.up[u.k] || 0, cost = 15 * (lv + 1), done = lv >= 5;
-    return `<button class="card ${done ? "sold" : "shop"}" data-k="${u.k}"><span class="ci">${sprite(u.icon)}</span><b>${u.name} ${lv}/5</b><small>${u.desc}</small><small>${done ? "Maxed" : cost + " Glory"}</small></button>`; }).join("");
-  const sup = SUPPLIES.map(x => `<button class="card shop" data-s="${x.k}"><span class="ci">${sprite(POWERS[x.k].icon)}</span><b>${POWERS[x.k].name}</b><small>${x.cost} Glory</small></button>`).join("");
-  const packed = META.pack.length ? META.pack.map(k => sprite(POWERS[k].icon)).join("") : "empty";
+  const rk = META.rank || 0, U = META.up, g = META.glory, maxed = allMaxed(), nMax = UPG.filter(u => (U[u.k] || 0) >= 5).length;
+  const bonus = `❤️ +${10*(U.hp || 0) + 5*rk} HP &nbsp; ⏱️ +${3*(U.time || 0) + 2*rk}% time &nbsp; 🪙 +${10*(U.gold || 0) + 5*rk} gold &nbsp; ⚔️ +${3*(U.dmg || 0) + 2*rk}% damage`;
+  const perks = UPG.map(u => { const lv = U[u.k] || 0, done = lv >= 5, cost = 15*(lv + 1), ok = g >= cost;
+    const pips = [0,1,2,3,4].map(i => `<i class="pip${i < lv ? " on" : ""}"></i>`).join("");
+    const eff = done ? `${UPFMT[u.k](lv)} (max)` : `${UPFMT[u.k](lv)} → ${UPFMT[u.k](lv + 1)}`;
+    const foot = done ? "Maxed" : ok ? `${cost} Glory` : `${cost} Glory · need ${cost - g} more`;
+    return `<button class="card ${done ? "sold" : ok ? "shop afford" : "shop poor"}" data-k="${u.k}"><span class="ci">${sprite(u.icon)}</span><b>${u.name}</b><span class="pips">${pips}</span><small>${eff}</small><small class="cost">${foot}</small></button>`; }).join("");
+  const full = META.pack.length >= 2;
+  const slots = [0, 1].map(i => META.pack[i] ? `<span class="slot full" data-u="${i}" title="Click to unpack and get your Glory back">${sprite(POWERS[META.pack[i]].icon)}</span>` : `<span class="slot"></span>`).join("");
+  const sup = SUPPLIES.map(x => { const ok = g >= x.cost;
+    return `<button class="card ${full ? "sold" : ok ? "shop afford" : "shop poor"}" data-s="${x.k}"><span class="ci">${sprite(POWERS[x.k].icon)}</span><b>${POWERS[x.k].name}</b><small class="cost">${full ? "Slots full" : ok ? x.cost + " Glory" : x.cost + " Glory · need " + (x.cost - g) + " more"}</small></button>`; }).join("");
+  const rc = rankCost();
   const mastery = maxed
-    ? `<h3>Mastery (rank ${rk})</h3><p>Every rank is permanent: +5 max HP, +2% damage, +2% time, +5 starting gold. You have +${5*rk} HP, +${2*rk}% damage, +${2*rk}% time, +${5*rk} gold.</p>
-       <div class="choices cards"><button class="card boss" data-m="1"><b>Rank ${rk} → ${rk + 1}</b><small>Never-ending upgrade</small><small>${rankCost()} Glory</small></button></div>`
-    : `<h3>Mastery</h3><p>Max every perk to unlock Mastery ranks: permanent upgrades that never run out.</p>`;
-  $("hallBox").innerHTML = `<h2>Training Hall</h2><p>You have <b>${META.glory}</b> Glory. ${msg || "Finish runs to earn more."}</p>
-    <h3>Perks</h3><div class="choices cards">${perks}</div>
-    <h3>Supplies: start your next solo run with them (${META.pack.length}/2 packed: ${packed})</h3><div class="choices cards">${sup}</div>${mastery}`;
+    ? `<div class="mrow"><div class="mtxt"><b>Rank ${rk}</b> · permanent: +5 max HP, +2% damage, +2% time and +5 gold per rank. It never runs out.</div>
+       <button class="card ${g >= rc ? "boss afford" : "boss poor"}" data-m="1"><b>Rank ${rk} → ${rk + 1}</b><small class="cost">${g >= rc ? rc + " Glory" : rc + " Glory · need " + (rc - g) + " more"}</small></button></div>`
+    : `<div class="mrow"><div class="mtxt"><b>Locked</b> · max every perk to unlock Mastery ranks: permanent upgrades that never run out.<div class="mbarx"><i style="width:${nMax*25}%"></i></div><small>${nMax} of 4 perks maxed</small></div></div>`;
+  $("hallBox").innerHTML = `<h2>Training Hall</h2>
+    <div class="hhead"><span class="gl">${sprite("🏆")} <b>${g}</b> Glory</span><span class="rk">Mastery rank ${rk}</span></div>
+    <p class="hmsg${msg ? " flash" : ""}">${msg || "Finish runs to earn more Glory."}</p>
+    <div class="hb"><b>Your bonuses:</b> ${bonus}</div>
+    <div class="hsec">Perks <small>permanent upgrades, up to level 5</small></div><div class="choices cards">${perks}</div>
+    <div class="hsec">Supplies <small>start your next solo run with them (click a packed slot to unpack it)</small></div>
+    <div class="slotrow"><span>Packed:</span>${slots}</div><div class="choices cards">${sup}</div>
+    <div class="hsec">Mastery <small>for the true veterans</small></div>${mastery}`;
   $("hallBox").onclick = e => {
+    const u = e.target.closest("[data-u]");
+    if(u){ const i = +u.dataset.u, k = META.pack[i]; if(!k) return;
+      META.glory += SUPPLIES.find(q => q.k === k).cost; META.pack.splice(i, 1); saveMeta(); return hall("Unpacked " + POWERS[k].name + ". Glory refunded."); }
     const b = e.target.closest("button"); if(!b) return;
     if(b.dataset.k){
       const k = b.dataset.k, lv = META.up[k] || 0, cost = 15 * (lv + 1);
