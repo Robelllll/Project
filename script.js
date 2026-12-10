@@ -120,7 +120,9 @@ function setBg(R, boss){
 }
 function clearBg(){ document.body.style.removeProperty("--bgimg"); }
 
-function bigPop(text, cls){
+function setMsg(t){ $("msg").textContent = t; if(NET.on && NET.host) NET.send({t:"msg", text:t}); }
+function bigPop(text, cls, local){
+  if(NET.on && NET.host && !local) NET.send({t:"big", text, cls});
   const el = document.createElement("div"); el.className = "big " + cls; el.textContent = text;
   $("scene").appendChild(el); setTimeout(() => el.remove(), 1100);
 }
@@ -191,13 +193,16 @@ function usePower(i, slot){
   if(k==="bomb"){ p.bomb = true; text = `${p.name}’s next hit does double damage! 💣`; }
   if(k==="freeze"){
     if(G.mode==="single"){ G.tLimit += 4; text = "Time frozen: +4 seconds! ❄️"; }
-    else {
+    else if(NET.on){
+      text = `${G.p[1-i].name} is frozen for 2 seconds! ❄️`;
+      if(1-i === 0) freezeLocal(2000); else NET.send({t:"fz", ms:2000});
+    } else {
       const o = 1-i, r = G.round, inp = $("i"+o);
       inp.disabled = true; text = `${G.p[o].name} is frozen for 2 seconds! ❄️`;
       setTimeout(() => { if(G.round===r && !G.busy && !G.p[o].locked) inp.disabled = false; }, 2000);
     }
   }
-  $("msg").textContent = text; draw();
+  setMsg(text); draw();
   if(G.mode === "single" && (k === "heal" || k === "bomb" || k === "freeze")) powerFx(k, i, p.hp - before);
 }
 
@@ -517,7 +522,7 @@ function nextRound(){
   if(G.mode === "single"){ const e = G.p[1]; G.tLimit *= TRAITS[e.trait || "normal"].time * (e.enraged ? 0.8 : 1); }
   G.p.forEach(p => p.locked = false);
   G.busy = false; G.tStart = performance.now(); G.lastT = G.tStart;
-  [0,1].forEach(i => { const inp = $("i"+i); inp.value = ""; inp._n = 0; inp.disabled = (G.mode==="single" && i===1); });
+  [0,1].forEach(i => { const inp = $("i"+i); inp.value = ""; inp._n = 0; inp.disabled = (G.mode==="single" && i===1) || (NET.on && i===1); });
   G.gold = Math.random() < 0.25 + G.goldy;
   // Fog is rare: ~8% of words from level 3, ~40% on boss levels
   G.fog = G.mode==="single" && (G.p[1].boss ? Math.random() < 0.4 : G.level >= 3 && Math.random() < 0.08);
@@ -531,7 +536,7 @@ function nextRound(){
   $("pn1").classList.toggle("charging", !!G.charging);
   const bm = G.mode==="single" && G.p[1].boss ? bossMove() : "";
   const sg = bossSig();
-  $("msg").textContent = [G.gold && "✨ Golden word! Finish it for a power-up.", G.fog && curRealm().wx.msg, G.rev && (G.mode === "single" && G.p[1].sig === "curse" ? "🏺 The Pharaoh cursed your word! Type it BACKWARDS (+50% damage, +1.5s)." : "🔄 Mirror! Type it BACKWARDS (+50% damage, +1.5s)."), G.charging && "⚠️ SLAM incoming! Finish fast to interrupt it.", sg, bm].filter(Boolean).join(" ");
+  setMsg([G.gold && "✨ Golden word! Finish it for a power-up.", G.fog && curRealm().wx.msg, G.rev && (G.mode === "single" && G.p[1].sig === "curse" ? "🏺 The Pharaoh cursed your word! Type it BACKWARDS (+50% damage, +1.5s)." : "🔄 Mirror! Type it BACKWARDS (+50% damage, +1.5s)."), G.charging && "⚠️ SLAM incoming! Finish fast to interrupt it.", sg, bm].filter(Boolean).join(" "));
   const lowCls = G.mode === "single" && G.p[1].boss && G.p[1].rounds === 1 ? " low" : "";   // on a boss's first round, the round pop sits lower so it never overlaps "BOSS FIGHT!"
   if(G.charging){ bigPop("SLAM INCOMING!", "red"); tip("slam", "A boss slam is coming. Finish the word quickly to interrupt it, or it hits hard."); }
   else if(G.rev && !(G.mode === "single" && G.p[1].sig === "curse")) bigPop("MIRROR!", "purple" + lowCls);
@@ -542,6 +547,7 @@ function nextRound(){
   if(G.fog) tip("wx_" + curRealm().wx.key, curRealm().wx.tip);
   if(G.mode==="single" && G.p[1].sig) tip((G.p[1].sig === "curse" ? "sig2_" : "sig_") + G.p[1].sig, G.p[1].sigTip);
   else if(G.mode==="single" && G.p[1].boss) tip("boss", "Bosses start with a shield and use power-ups. Your first hit may be blocked.");
+  if(NET.on){ onlineBegin(1400, true); return; }
   draw(); renderWords(); $("i0").focus();
   if(G.rev && G.mode === "single" && G.p[1].sig === "curse") sigFx("curse");
   if(G.mode === "single"){ if(G.gold) roundFx("gold"); if(G.fog) roundFx("fog", curRealm().wx.key); }
@@ -555,7 +561,7 @@ function renderWords(){
     const el = $("w"+i);
     if(!targets.includes(i)){ el.textContent = ""; return; }
     const typed = $("i"+i).value;
-    el.innerHTML = Array.from(G.word, (_, d) => {
+    el.innerHTML = G.hideWord ? "&nbsp;" : Array.from(G.word, (_, d) => {
       const n = G.word.length, k = G.rev ? n-1-d : d, ch = G.word[k];
       const cls = (k >= typed.length ? "n" : typed[k] === ch ? "c" : "x") + (G.rev && k === typed.length ? " nx" : "");
       const hide = G.fog && k >= typed.length && ch !== " " && k !== 0 && k !== n-1 && k % 3 !== 0;   // fog still shows the first and last letter and every 3rd letter
@@ -583,22 +589,22 @@ function tick(){
   const left = G.tLimit - (performance.now() - G.tStart) / 1000, pct = Math.max(0, left / G.tLimit * 100);
   $("tfill").style.width = pct + "%";
   $("tfill").style.backgroundColor = pct < 25 ? "#ff2a1a" : "";
-  if(left <= 0){ timeout(); return; }
+  if(left <= 0){ if(NET.on && !NET.host) return; timeout(); return; }
   raf = requestAnimationFrame(tick);
 }
 
-function grade(i){
-  const typed = $("i"+i).value, w = G.word;
+function grade(i, typedOverride){
+  const typed = typedOverride !== undefined ? typedOverride : $("i"+i).value, w = G.word;
   let ok = 0; for(let k=0;k<w.length;k++) if(typed[k]===w[k]) ok++;
   return { ok, acc: ok/Math.max(w.length, typed.length) };
 }
 
 function damage(acc, ratio){ return Math.round(acc * (8 + 14*ratio)) + Math.min(G.combo,5); }
 
-function submit(i){
+function submit(i, ov){   // ov = {typed, secs} when the finish came from the other player over the network
   if(G.busy || G.p[i].locked) return;
-  const secs = (performance.now()-G.tStart)/1000;
-  const {ok, acc} = grade(i), p = G.p[i], typed = $("i"+i).value;
+  const secs = ov ? ov.secs : (performance.now()-G.tStart)/1000;
+  const typed = ov ? ov.typed : $("i"+i).value, {ok, acc} = grade(i, typed), p = G.p[i];
   p.chars += G.word.length; p.correct += ok; p.time += secs; p.words++;
   const ratio = Math.max(0, 1 - secs/G.tLimit);
 
@@ -606,13 +612,13 @@ function submit(i){
   if(acc < (G.mode === "pvp" ? MIN_ACC : 1)){
     if(G.mode==="pvp"){
       p.locked = true; $("i"+i).disabled = true;
-      $("msg").textContent = p.name + " fumbled the word!";
+      setMsg(p.name + " fumbled the word!");
       if(G.p.every(q => q.locked)) endRound("Both fumbled. No damage.", null);
       return;
     }
     return missSingle(typed.length < G.word.length ? "Word not finished! The enemy strikes." : "Wrong letters! The enemy strikes.");
   }
-  let dmg = Math.round(damage(acc, ratio) * G.dmgmult);
+  let dmg = Math.round(damage(acc, ratio) * G.dmgmult * (p.dm || 1));
   if(p.bomb){ dmg *= 2; p.bomb = false; p.bombHit = true; }
   if(p.fury > 0){ dmg *= 2; p.fury--; }
   if(G.rev) dmg = Math.round(dmg * 1.5);
@@ -1113,7 +1119,7 @@ function hurt(i, dmg){
   G.lastBlock = "shield";
   play($("f"+i), "hit"); play($("f"+(1-i)), "atk");
   if(p.shield){
-    p.shield = false; attackFx(1-i, i, true);
+    p.shield = false; attackFx(1-i, i, true); netFx(i, 0, true);
     setTimeout(() => { shieldBreak(i, false); pop(i, "🛡️ blocked", "blk"); }, 300);
     return 0;
   }
@@ -1121,7 +1127,7 @@ function hurt(i, dmg){
   if(i === 1 && p.sig === "phase" && !p.enraged && p.hp > 0 && p.hp <= p.max / 2){
     p.enraged = true; bigPop("DRAGON ENRAGED!", "red"); sigFx("phase");
   }
-  attackFx(1-i, i, false);
+  attackFx(1-i, i, false); netFx(i, dmg, false);
   setTimeout(() => pop(i, "−" + dmg, "dmg"), 300);
   return dmg;
 }
@@ -1131,7 +1137,8 @@ function endRound(text, target){
   if(G.mode==="single" && G.p[0].poison > 0 && G.p[1].hp > 0){
     G.p[0].hp = Math.max(0, G.p[0].hp - 3); G.p[0].poison--; text += " ☠️ Poison −3 HP";
   }
-  $("msg").textContent = text; draw();
+  setMsg(text); draw();
+  if(NET.on && NET.host) NET.send({t:"end"});
   const id = runId;
   setTimeout(() => {
     if(id !== runId) return;
@@ -1145,7 +1152,7 @@ function endRound(text, target){
         $("msg").textContent = "Enemy defeated! Level " + G.level + (G.p[1].mega ? " – MEGA BOSS!" : G.p[1].boss ? " – BOSS FIGHT!" : ""); draw();
         return setTimeout(() => { if(id === runId) nextRound(); }, 1000);
       }
-    } else if(G.p.some(p => p.hp <= 0)) return finish();
+    } else if(G.p.some(p => p.hp <= 0)) return NET.on ? netOver() : finish();
     nextRound();
   }, 1100);
 }
@@ -1168,6 +1175,7 @@ function draw(){
   $("pn0").classList.toggle("low", G.p[0].hp > 0 && G.p[0].hp / G.p[0].max <= 0.25);
   $("combo").innerHTML = G.mode==="single" ? `Combo <b>${G.combo}</b>` : "";
   $("info").innerHTML = G.adv ? `${REALMS[G.realm].icon} <b>${REALMS[G.realm].name}</b>, ${G.kind === "boss" ? "guardian fight" : "stage " + (G.step + 1) + " of 4"}` : G.mode==="single" ? `Level <b>${G.level}</b>` : `Round <b>${G.round}</b>`;
+  if(NET.on && NET.host) netState();
 }
 
 const wpm = p => p.time > 0 ? Math.round((p.correct/5) / (p.time/60)) : 0;
@@ -1200,6 +1208,11 @@ function finish(won){
       <tr><th>Accuracy</th><td>${accp(a)}%</td><td>${accp(b)}%</td></tr>
       <tr><th>Words typed</th><td>${a.words}</td><td>${b.words}</td></tr></table>`;
   }
+  if(NET.on){
+    $("resBox").innerHTML = html + `<button id="again">Rematch</button> <button class="ghost" id="home">Menu</button>`;
+    $("again").onclick = netRematch; $("home").onclick = () => { netClose(); clearBg(); show("menu"); };
+    return show("results");
+  }
   $("resBox").innerHTML = html + `<button id="again">Play again</button> <button class="ghost" id="home">Menu</button>`;
   const mode = G.adv ? "adventure" : G.mode;
   $("again").onclick = () => start(mode);
@@ -1215,30 +1228,32 @@ function finish(won){
     const v = inp.value, k = v.length - 1;
     if(k >= 0 && inp._n < v.length){ if(v[k] !== G.word[k]) shake(inp); }
     inp._n = v.length;
-    if(v.length >= G.word.length) submit(i);
+    if(NET.on && i === 0) NET.send({t:"prog", typed:v});
+    if(v.length >= G.word.length) trySubmit(i);
   });
   inp.addEventListener("keydown", e => {
-    if(e.key==="Enter") submit(i);
-    if(["1","2","3"].includes(e.key)){ e.preventDefault(); usePower(i, +e.key-1); }
+    if(e.key==="Enter") trySubmit(i);
+    if(["1","2","3"].includes(e.key)){ e.preventDefault(); tryPower(i, +e.key-1); }
   });
 });
 
 function leave(){
+  if($("pvp").classList.contains("on")){ netClose(); clearBg(); show("menu"); return; }
   const inRun = $("game").classList.contains("on") || $("map").classList.contains("on");
   if(G && inRun && !confirm("Leave this game? Your progress will be lost.")) return;
-  runId++; cancelAnimationFrame(raf); if(G) G.busy = true;
+  runId++; cancelAnimationFrame(raf); if(G) G.busy = true; netClose();
   clearBg(); show("menu");
 }
 
 document.addEventListener("click", e => {
   if(e.target.closest(".back")) return leave();
   const b = e.target.closest(".pw"); if(!b) return;
-  usePower(+b.dataset.i, +b.dataset.s); $("i"+b.dataset.i).focus();
+  tryPower(+b.dataset.i, +b.dataset.s); $("i"+b.dataset.i).focus();
 });
 
 $("bAdv").onclick = () => start("adventure");
 $("bSingle").onclick = () => start("single");
-$("bPvp").onclick = () => start("pvp");
+$("bPvp").onclick = () => pvpMenu();
 try{ $("hs").textContent = localStorage.getItem("keystrikeHigh") || 0; }catch(e){}
 
 // Esc also goes back to the main menu
@@ -1246,6 +1261,223 @@ document.addEventListener("keydown", e => {
   if(e.key === "Escape" && !$("menu").classList.contains("on")) leave();
 });
 
+
+// ---------- Online PvP: host a game, share the code, join with the code. Peer to peer, no server of your own needed. ----------
+const PEER_PREFIX = "keystrike-";
+const LOCALNET = /[?&]net=local/.test(location.search);   // test mode: two browser tabs on the same computer
+const NET = {on:false, host:false, conn:null, peer:null, ch:null, code:"", lat:0, myHero:null, oppHero:null, ready:false, oppReady:false, starting:false, timer:null,
+  send(m){ try{ if(NET.conn && NET.conn.open !== false) NET.conn.send(m); }catch(e){} }};
+const PVP_HEROES = {
+  knight:{name:"Knight", gif:"knight.gif", icon:"🛡️", max:120, dm:1, inv:["shield"], desc:"120 HP. Starts with a Shield."},
+  wizard:{name:"Wizard", gif:"wizard.gif", icon:"🧙", max:90, dm:1.2, inv:["bomb"], desc:"90 HP and +20% damage. Starts with a Bomb."},
+  rogue:{name:"Rogue", gif:"rogue.gif", icon:"🥷", max:100, dm:1.1, inv:["freeze","heal"], desc:"100 HP and +10% damage. Starts with Freeze and Heal."}
+};
+const netFx = (c, dmg, blocked) => { if(NET.on && NET.host) NET.send({t:"fx", c, dmg, blocked}); };
+const netCode = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; return Array.from({length:5}, () => A[Math.floor(Math.random()*A.length)]).join(""); };
+
+function netClose(){
+  clearInterval(NET.timer);
+  try{ NET.ch && NET.ch.postMessage({from:NET.host ? "host" : "guest", bye:1}); }catch(e){}   // test mode: say goodbye before closing
+  try{ NET.conn && NET.conn.close && NET.conn.close(); }catch(e){}
+  try{ NET.peer && NET.peer.destroy(); }catch(e){}
+  try{ NET.ch && NET.ch.close(); }catch(e){}
+  Object.assign(NET, {on:false, host:false, conn:null, peer:null, ch:null, code:"", lat:0, myHero:null, oppHero:null, ready:false, oppReady:false, starting:false, timer:null});
+}
+function netLost(){
+  if(!NET.conn) return;
+  netClose(); runId++; cancelAnimationFrame(raf); if(G) G.busy = true; clearBg();
+  pvpMenu("Your opponent left the game.");
+}
+function netBind(conn){
+  NET.conn = conn;
+  if(conn.on){ conn.on("data", netRecv); conn.on("close", netLost); conn.on("error", netLost); }
+  if(NET.host){ NET.timer = setInterval(() => NET.send({t:"ping", ts:performance.now()}), 2000); NET.send({t:"ping", ts:performance.now()}); }
+}
+// Host: get a code and wait. cb(event, data): "code", "joined", "error"
+function netOpenHost(cb){
+  netClose(); NET.host = true;
+  if(LOCALNET){
+    const code = netCode(); NET.code = code; NET.ch = new BroadcastChannel("ks-" + code);
+    NET.ch.onmessage = ev => { const d = ev.data; if(d.from === "host") return;
+      if(d.bye) return netLost();
+      if(d.hello && !NET.conn){ netBind({open:true, send:m => NET.ch.postMessage({from:"host", m}), close(){ NET.ch && NET.ch.close(); }}); NET.ch.postMessage({from:"host", welcome:1}); cb("joined"); }
+      else if(d.m) netRecv(d.m); };
+    return setTimeout(() => cb("code", code), 50);
+  }
+  if(typeof Peer === "undefined") return cb("error", "Online play needs an internet connection (the connection library did not load).");
+  const code = netCode(); NET.code = code;
+  const peer = new Peer(PEER_PREFIX + code); NET.peer = peer;
+  peer.on("open", () => cb("code", code));
+  peer.on("error", e => { if(e.type === "unavailable-id") netOpenHost(cb); else cb("error", "Could not reach the matchmaking service (" + e.type + "). Check your internet and try again."); });
+  peer.on("connection", c => { if(NET.conn){ c.close(); return; } c.on("open", () => { netBind(c); cb("joined"); }); });
+}
+// Guest: connect to a code. cb(event, data): "connected", "error"
+function netOpenJoin(code, cb){
+  netClose(); NET.host = false; NET.code = code;
+  let done = false; const fail = m => { if(done) return; done = true; netClose(); cb("error", m); };
+  const timeout = setTimeout(() => fail("Could not connect. Check the code and try again."), 12000);
+  const ok = () => { if(done) return; done = true; clearTimeout(timeout); cb("connected"); };
+  if(LOCALNET){
+    NET.ch = new BroadcastChannel("ks-" + code);
+    NET.ch.onmessage = ev => { const d = ev.data; if(d.from === "guest") return;
+      if(d.bye) return netLost();
+      if(d.welcome){ NET.conn = {open:true, send:m => NET.ch.postMessage({from:"guest", m}), close(){ NET.ch && NET.ch.close(); }}; ok(); }
+      else if(d.m) netRecv(d.m); };
+    NET.ch.postMessage({from:"guest", hello:1}); return;
+  }
+  if(typeof Peer === "undefined") return fail("Online play needs an internet connection (the connection library did not load).");
+  const peer = new Peer(); NET.peer = peer;
+  peer.on("error", e => fail(e.type === "peer-unavailable" ? "No game found with that code." : "Could not reach the matchmaking service (" + e.type + ")."));
+  peer.on("open", () => { const c = peer.connect(PEER_PREFIX + code, {reliable:true}); c.on("open", () => { netBind(c); ok(); }); });
+}
+
+function freezeLocal(ms){
+  const inp = $("i0"), r = G.round; inp.disabled = true;
+  setTimeout(() => { if(G && G.round === r && !G.busy && !G.p[0].locked){ inp.disabled = false; inp.focus(); } }, ms);
+}
+function tryPower(i, slot){
+  if(!NET.on) return usePower(i, slot);
+  if(i !== 0 || !G || G.busy) return;
+  if(NET.host) usePower(0, slot); else NET.send({t:"pw", slot});
+}
+function trySubmit(i){
+  if(!NET.on) return submit(i);
+  if(i !== 0 || !G || G.busy || G.p[0].locked) return;
+  const typed = $("i0").value, secs = (performance.now() - G.tStart) / 1000;
+  $("i0").disabled = true;
+  // The host waits one network trip before counting its own finish, so the guest gets a fair chance
+  if(NET.host) setTimeout(() => submit(0, {typed, secs}), NET.lat || 0); else NET.send({t:"sub", typed, secs});
+}
+// Both players see the same short countdown, then the word appears and the clock starts
+function onlineBegin(delay, host){
+  cancelAnimationFrame(raf); G.busy = true; G.hideWord = true;
+  const r = G.round, id = runId;
+  if(host) NET.send({t:"round", n:G.round, word:G.word, rev:G.rev, gold:G.gold, tLimit:G.tLimit, delay});
+  draw(); renderWords(); $("tfill").style.width = "100%"; $("tfill").style.backgroundColor = "";
+  bigPop("GET READY!", "gold low", true);
+  setTimeout(() => {
+    if(id !== runId || !G || G.round !== r) return;
+    G.hideWord = false; G.busy = false; G.tStart = performance.now();
+    $("i0").disabled = false; $("i0").focus(); renderWords(); bigPop("GO!", "orange", true);
+    raf = requestAnimationFrame(tick);
+  }, delay);
+}
+function netState(){ NET.send({t:"state", r:G.round, p:G.p.map(p => ({hp:p.hp, max:p.max, inv:p.inv, shield:p.shield, bomb:p.bomb, fury:p.fury, streak:p.streak, locked:p.locked}))}); }
+function netOver(){ NET.send({t:"over", p:G.p.map(p => ({hp:p.hp, chars:p.chars, correct:p.correct, time:p.time, words:p.words}))}); finish(); }
+function netRematch(){ NET.send({t:"rematch"}); NET.ready = false; NET.oppReady = false; NET.myHero = null; pvpSelect(); }
+
+function netStartMatch(m){
+  NET.on = true; NET.starting = false; runId++; cancelAnimationFrame(raf); clearBg();
+  const me = NET.host ? 0 : 1, order = NET.host ? [0, 1] : [1, 0], H = c => PVP_HEROES[m.h[c]];
+  const mkP = c => { const h = H(c), p = newPlayer(`${h.name} (P${c + 1})`, h.max); p.dm = h.dm; p.cls = m.h[c]; h.inv.forEach(k => p.inv.push(k)); return p; };
+  G = { mode:"pvp", online:true, adv:false, realm:0, step:0, coins:0, tbonus:0, goldy:0, dmgmult:1, kind:"normal", round:0, level:1, score:0, combo:0, busy:true, word:"", tStart:0, tLimit:0, p:order.map(mkP) };
+  $("game").appendChild($("tip"));
+  $("n0").textContent = "You · " + H(me).name; $("n1").textContent = "Rival · " + H(1 - me).name;
+  $("f0").innerHTML = heroFig(H(me).gif, H(me).icon); $("f1").innerHTML = heroFig(H(1 - me).gif, H(1 - me).icon, true);
+  ["f0", "f1"].forEach(id => $(id).classList.remove("dead", "enraged"));
+  $("pn1").classList.remove("boss", "charging");
+  $("tbar").classList.remove("enemy"); $("tlabel").textContent = "TIME";
+  $("pn1").querySelector(".typebox").style.visibility = "";
+  $("msg").textContent = ""; $("score").textContent = 0;
+  setScene(REALMS[m.realm || 0], false);
+  show("game"); draw();
+  if(NET.host) setTimeout(() => { if(NET.on && G && G.online) nextRound(); }, 900);
+}
+
+function netRecv(m){
+  switch(m.t){
+    case "ping": NET.send({t:"pong", ts:m.ts}); break;
+    case "pong": { const rtt = performance.now() - m.ts; NET.lat = Math.min(400, NET.lat ? NET.lat*0.6 + rtt/2*0.4 : rtt/2); break; }
+    case "hero": NET.oppHero = m.k; NET.oppReady = !!m.ready; if($("pvp").classList.contains("on") && !NET.on) pvpSelect(); if(NET.host && NET.ready && NET.oppReady) pvpHostStart(); break;
+    case "rematch": if($("results").classList.contains("on")){ NET.ready = false; NET.oppReady = false; NET.myHero = null; pvpSelect(); } break;
+    case "go": netStartMatch(m); break;
+    // ----- the host runs the game; the guest shows what the host sends -----
+    case "round": if(!G || !G.online || NET.host) break;
+      G.round = m.n; G.word = m.word; G.rev = m.rev; G.gold = m.gold; G.fog = false; G.tLimit = m.tLimit;
+      G.p.forEach(p => p.locked = false);
+      [0, 1].forEach(i => { const inp = $("i" + i); inp.value = ""; inp._n = 0; inp.disabled = true; });
+      onlineBegin(m.delay, false); break;
+    case "prog": if(G && G.online && !G.busy){ $("i1").value = m.typed; renderWords(); } break;
+    case "sub": if(G && G.online && NET.host && !G.busy) submit(1, {typed:m.typed, secs:m.secs + (NET.lat || 0)/1000}); break;
+    case "pw": if(G && G.online && NET.host) usePower(1, m.slot); break;
+    case "state": if(!G || !G.online || NET.host) break;
+      m.p.forEach((q, c) => Object.assign(G.p[1 - c], q)); G.round = m.r; draw();
+      if(G.p[0].locked) $("i0").disabled = true; break;
+    case "fx": if(!G || !G.online || NET.host) break; {
+      const d = 1 - m.c, a = 1 - d;
+      play($("f" + d), "hit"); play($("f" + a), "atk"); attackFx(a, d, m.blocked);
+      setTimeout(() => { if(m.blocked){ shieldBreak(d, false); pop(d, "🛡️ blocked", "blk"); } else pop(d, "−" + m.dmg, "dmg"); }, 300); } break;
+    case "msg": if(G && G.online && !NET.host) $("msg").textContent = m.text; break;
+    case "big": if(G && G.online && !NET.host) bigPop(m.text, m.cls, true); break;
+    case "end": if(G && G.online && !NET.host){ G.busy = true; cancelAnimationFrame(raf); } break;
+    case "fz": if(G && G.online) freezeLocal(m.ms); break;
+    case "over": if(!G || !G.online || NET.host) break;
+      m.p.forEach((q, c) => Object.assign(G.p[1 - c], q)); G.busy = true; cancelAnimationFrame(raf); draw(); finish(); break;
+  }
+}
+
+// ---------- PvP screens: menu, host, join, character select ----------
+function pvpMenu(msg = ""){
+  netClose();
+  $("pvpBox").innerHTML = `<h2>PvP</h2>${msg ? `<p class="perr">${msg}</p>` : ""}<p>Two players race to type the same word. Pick your character and fight!</p>
+    <div class="menu pvm"><button id="pvHost">Host game<small>You get a code to share with a friend</small></button>
+    <button id="pvJoin" class="alt">Join game<small>Type the code your friend gives you</small></button>
+    <button id="pvLocal" class="ghost">Same keyboard<small>Two players on this computer</small></button></div>`;
+  $("pvHost").onclick = pvpHost; $("pvJoin").onclick = () => pvpJoin(); $("pvLocal").onclick = () => start("pvp");
+  show("pvp");
+}
+function pvpHost(){
+  $("pvpBox").innerHTML = `<h2>Host a game</h2><p>Setting up your game…</p><button class="ghost" id="pvBack">Cancel</button>`;
+  $("pvBack").onclick = () => pvpMenu(); show("pvp");
+  netOpenHost((ev, d) => {
+    if(ev === "code"){
+      $("pvpBox").innerHTML = `<h2>Host a game</h2><p>Share this code with your friend. They press <b>Join game</b> and type it.</p>
+        <div class="pcode">${d}</div><button class="ghost" id="pvCopy">Copy code</button>
+        <p class="pwait">Waiting for a player to join<span class="dots"></span></p><button class="ghost" id="pvBack">Cancel</button>`;
+      $("pvBack").onclick = () => pvpMenu();
+      $("pvCopy").onclick = () => { try{ navigator.clipboard.writeText(d); $("pvCopy").textContent = "Copied!"; }catch(e){ $("pvCopy").textContent = "Select and copy it"; } };
+    } else if(ev === "joined"){ NET.myHero = null; NET.ready = false; NET.oppReady = false; pvpSelect(); }
+    else pvpMenu(d);
+  });
+}
+function pvpJoin(msg = ""){
+  netClose();
+  $("pvpBox").innerHTML = `<h2>Join a game</h2>${msg ? `<p class="perr">${msg}</p>` : "<p>Type the code your friend gives you.</p>"}
+    <input id="pvCode" class="pcodein" maxlength="5" autocomplete="off" spellcheck="false" placeholder="CODE">
+    <div class="row"><button id="pvGo">Join</button> <button class="ghost" id="pvBack">Back</button></div>`;
+  const go = () => {
+    const code = $("pvCode").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if(code.length < 5) return pvpJoin("The code has 5 letters and numbers.");
+    $("pvpBox").innerHTML = `<h2>Join a game</h2><p class="pwait">Connecting<span class="dots"></span></p><button class="ghost" id="pvBack">Cancel</button>`;
+    $("pvBack").onclick = () => pvpMenu();
+    netOpenJoin(code, (ev, d) => { if(ev === "connected"){ NET.myHero = null; NET.ready = false; NET.oppReady = false; pvpSelect(); } else pvpJoin(d); });
+  };
+  $("pvGo").onclick = go; $("pvBack").onclick = () => pvpMenu();
+  $("pvCode").onkeydown = e => { if(e.key === "Enter") go(); };
+  show("pvp"); $("pvCode").focus();
+}
+function pvpSelect(){
+  const cards = Object.entries(PVP_HEROES).map(([k, h]) =>
+    `<button class="card ${NET.myHero === k ? "boss" : "shop"}" data-h="${k}"${NET.ready ? " disabled" : ""}><span class="ci">${heroFig(h.gif, h.icon)}</span><b>${h.name}</b><small>${h.desc}</small></button>`).join("");
+  const you = NET.ready ? `You: ${PVP_HEROES[NET.myHero].name} ✓ ready` : NET.myHero ? `You: ${PVP_HEROES[NET.myHero].name}` : "You: choosing…";
+  const opp = NET.oppReady ? `Rival: ${PVP_HEROES[NET.oppHero].name} ✓ ready` : "Rival: choosing…";
+  $("pvpBox").innerHTML = `<h2>Choose your character</h2><div class="choices cards">${cards}</div>
+    <div class="pst"><span>${you}</span><span>${opp}</span></div>
+    <button id="pvReady"${NET.myHero && !NET.ready ? "" : " disabled"}>${NET.ready ? "Waiting for your rival…" : "Ready!"}</button>`;
+  $("pvpBox").onclick = e => {
+    const c = e.target.closest("[data-h]");
+    if(c && !NET.ready){ NET.myHero = c.dataset.h; return pvpSelect(); }
+    if(e.target.closest("#pvReady") && NET.myHero && !NET.ready){
+      NET.ready = true; NET.send({t:"hero", k:NET.myHero, ready:true}); pvpSelect();
+      if(NET.host && NET.oppReady) pvpHostStart();
+    }
+  };
+  show("pvp");
+}
+function pvpHostStart(){
+  if(NET.starting) return; NET.starting = true;
+  setTimeout(() => { const m = {t:"go", h:[NET.myHero, NET.oppHero], realm:Math.floor(Math.random()*REALMS.length)}; NET.send(m); netStartMatch(m); }, 600);
+}
 
 // ---------- Sprite setup: shows every character the way it appears in a fight ----------
 function setup(){

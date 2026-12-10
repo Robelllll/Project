@@ -17,7 +17,7 @@
   <div class="menu">
     <button id="bAdv">Adventure<small>Cross five realms and win back the Lost Words</small></button>
     <button id="bSingle" class="alt">Endless mode<small>Fight enemies until you fall</small></button>
-    <button id="bPvp" class="ghost">PvP mode<small>Two players race to type the same word</small></button>
+    <button id="bPvp" class="ghost">PvP mode<small>Play a friend online: host a game or join with a code</small></button>
     <div class="row"><button id="bHow" class="ghost">How to play</button><button id="bHall" class="ghost">Training Hall</button><button id="bSetup" class="ghost">Sprite setup</button></div>
   </div>
   <p class="hint">High score: <b id="hs">0</b></p>
@@ -68,11 +68,17 @@
   <div class="res" id="mapBox"></div>
 </section>
 
+<section id="pvp" class="screen">
+  <button class="back">← Menu</button>
+  <div class="res" id="pvpBox"></div>
+</section>
+
 <section id="results" class="screen">
   <div class="res" id="resBox"></div>
 </section>
 </main>
 
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="script.js"></script>
 </body>
 </html>
