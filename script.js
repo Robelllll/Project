@@ -153,7 +153,7 @@ function fresh(list){
 // Words are themed to the realm. Short and common first, longer later. No long sentences.
 function pick(tier){
   const g = G || {level:1};
-  const R = g.adv ? REALMS[g.realm] : g.mode === "pvp" ? REALMS[Math.floor(g.round / 3) % REALMS.length] : REALMS[Math.floor((g.level - 1) / 5) % REALMS.length];
+  const R = g.adv ? REALMS[g.realm] : g.mode === "pvp" ? REALMS[g.realm || 0] : REALMS[Math.floor((g.level - 1) / 5) % REALMS.length];
   if(g.adv){
     // Adventure: each realm gets a bit harder than the last
     const pools = [R.easy, [...R.easy, ...R.mid], R.mid, [...R.mid, ...R.mid, ...R.hard], [...R.mid, ...R.hard]];
@@ -299,7 +299,7 @@ Object.assign(REALMS[2], {wx:{key:"snow", name:"BLIZZARD", icon:"🌨️", msg:"
 Object.assign(REALMS[3], {wx:{key:"ash", name:"ASH CLOUD", icon:"🌋", msg:"🌋 Ash cloud! Falling ash hides some letters.", tip:"An ash cloud hides some letters until you type them. The first, last and every third letter stay visible."}});
 Object.assign(REALMS[4], {wx:{key:"fog", name:"FOG", icon:"🌫️", msg:"🌫️ Fog! Some letters are hidden.", tip:"Fog hides some letters until you type them. The first, last and every third letter stay visible."}});
 REALMS[3].bossScale = 1.35;   // the Lava Dragon is drawn bigger
-const curRealm = () => G.adv ? REALMS[G.realm] : REALMS[Math.floor((G.level - 1) / 5) % REALMS.length];
+const curRealm = () => G.adv ? REALMS[G.realm] : G.mode === "pvp" ? REALMS[G.realm || 0] : REALMS[Math.floor((G.level - 1) / 5) % REALMS.length];
 // Enemy personalities (order matches each realm's enemy list)
 const TRAITS = {
   normal:{time:1, dmg:1, label:""},
@@ -484,7 +484,7 @@ function spawn(kind){
   setScene(R, boss);
 }
 
-function newPlayer(name, max){ return {name, max, hp:max, locked:false, chars:0, correct:0, time:0, words:0, inv:[], shield:false, bomb:false, streak:0, fury:0, poison:0, dealt:0, wins:0, fumbles:0}; }
+function newPlayer(name, max){ return {name, max, hp:max, locked:false, chars:0, correct:0, time:0, words:0, inv:[], i0:[], m0:max, shield:false, bomb:false, streak:0, fury:0, poison:0, dealt:0, wins:0, fumbles:0}; }
 
 function start(mode){
   const adv = mode === "adventure"; if(adv) mode = "single";
@@ -509,7 +509,7 @@ function start(mode){
   $("help").textContent = mode==="pvp"
     ? "Same word for both. Click your box or press Tab to switch. Press 1–3 in your own box to use a power-up. First clean finish hits."
     : "Finish the word before the bar runs out. Golden words drop power-ups: press 1–3 or click them. Land 5 hits in a row for 🔥 Fury. Bosses (every 5 levels) use power-ups too.";
-  if(adv) heroSelect(); else { if(mode === "single") spawn("normal"); else setScene(oneOf(REALMS), false); show("game"); draw(); nextRound(); }
+  if(adv) heroSelect(); else { if(mode === "single") spawn("normal"); else { G.realm = Math.floor(Math.random() * REALMS.length); setScene(REALMS[G.realm], false); } show("game"); draw(); nextRound(); }
 }
 
 function nextRound(){
@@ -528,7 +528,7 @@ function nextRound(){
   [0,1].forEach(i => { const inp = $("i"+i); inp.value = ""; inp._n = 0; inp.disabled = (G.mode==="single" && i===1) || (NET.on && i===1); });
   G.gold = Math.random() < 0.25 + G.goldy;
   // Fog is rare: ~8% of words from level 3, ~40% on boss levels
-  G.fog = G.mode==="single" && (G.p[1].boss ? Math.random() < 0.4 : G.level >= 3 && Math.random() < 0.08);
+  G.fog = (G.mode==="single" && (G.p[1].boss ? Math.random() < 0.4 : G.level >= 3 && Math.random() < 0.08)) || (G.mode==="pvp" && G.round >= 2 && Math.random() < 0.22);
   // Mirror rounds: the word is shown normally, you type it backwards
   const cursed = G.mode === "single" && G.p[1].sig === "curse";
   G.rev = (cursed || !G.fog) && ((G.mode==="single" && G.level >= 2) || (G.mode==="pvp" && G.round >= 3)) && Math.random() < (cursed ? 0.45 : 0.12);
@@ -553,11 +553,11 @@ function nextRound(){
   if(NET.on){ onlineBegin(1400, true); return; }
   draw(); renderWords(); $("i0").focus();
   if(G.rev && G.mode === "single" && G.p[1].sig === "curse") sigFx("curse");
-  if(G.mode === "single"){ if(G.gold) roundFx("gold"); if(G.fog) roundFx("fog", curRealm().wx.key); }
+  if(G.mode === "single" || G.mode === "pvp"){ if(G.gold) roundFx("gold"); if(G.fog) roundFx("fog", curRealm().wx.key); }
   cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
 }
 
-const WXK = () => G.mode === "single" ? curRealm().wx.key : "fog", WXN = () => G.mode === "single" ? curRealm().wx.name : "FOG", WXI = () => G.mode === "single" ? curRealm().wx.icon : "🌫️";
+const WXK = () => curRealm().wx.key, WXN = () => curRealm().wx.name, WXI = () => curRealm().wx.icon;
 function renderWords(){
   const targets = G.mode==="pvp" ? [0,1] : [0];
   [0,1].forEach(i => {
@@ -1169,11 +1169,29 @@ function endRound(text, target){
         draw();
         return setTimeout(() => { if(id === runId) nextRound(); }, 1000);
       }
-    } else if(G.p.some(p => p.hp <= 0)) return NET.on ? netOver() : finish();
+    } else if(G.p.some(p => p.hp <= 0)){
+      G.fw = G.fw || [0, 0]; G.fight = G.fight || 1;
+      const d0 = G.p[0].hp <= 0, d1 = G.p[1].hp <= 0, w = d0 === d1 ? -1 : d1 ? 0 : 1;   // -1 = double KO, nobody scores
+      if(w >= 0) G.fw[w]++;
+      if(G.fw.some(x => x >= 2)) return NET.on ? netOver() : finish();
+      return nextFight(w);
+    }
     nextRound();
   }, 1100);
 }
 
+// Best of 3: the first to win 2 fights takes the match. Each new fight starts with full HP and the starting power-ups.
+function nextFight(w){
+  const id = runId;
+  G.fight = (G.fight || 1) + 1; G.round = 0;
+  G.p.forEach(p => { p.max = p.m0 || p.max; p.hp = p.max; p.inv = [...(p.i0 || [])]; p.shield = false; p.bomb = false; p.fury = 0; p.streak = 0; p.poison = 0; p.rage = 0; p.guards = 0; p.locked = false; });
+  [0, 1].forEach(i => { $("f" + i).classList.remove("dead", "enraged"); $("i" + i).value = ""; });
+  const txt = w < 0 ? "DOUBLE KO!" : G.p[w].name + " WINS THE FIGHT!";
+  setMsg((w < 0 ? "Double KO! Nobody scores." : G.p[w].name + " takes the fight.") + ` Fight ${G.fight} of 3 is next.`);
+  if(NET.on && NET.host) NET.send({t:"fight", fw:G.fw, n:G.fight});
+  bigPop(txt, "gold"); draw();
+  setTimeout(() => { if(id === runId && G && G.mode === "pvp") nextRound(); }, 2600);
+}
 function draw(){
   G.p.forEach((p,i) => {
     const pct = p.hp/p.max*100, h = $("h"+i);
@@ -1193,7 +1211,7 @@ function draw(){
   $("combo").innerHTML = G.mode==="single" ? `Combo <b>${G.combo}</b>` : "";
   $("info").innerHTML = G.adv ? `${REALMS[G.realm].icon} <b>${REALMS[G.realm].name}</b>, ${G.kind === "boss" ? "guardian fight" : "stage " + (G.step + 1) + " of 4"}`
     : G.mode==="single" ? `Level <b>${G.level}</b> · Best <b>${Math.max(META.bestLevel || 0, G.level)}</b>`
-    : `Round <b>${G.round}</b>${G.round > 15 ? " 🔥 <b>SUDDEN DEATH</b>" : ""} · ${G.online ? "You" : "P1"} <b>${G.p[0].wins}</b> – <b>${G.p[1].wins}</b> ${G.online ? "Rival" : "P2"}`;
+    : `Fight <b>${G.fight || 1}</b> of 3 · Round <b>${G.round}</b>${G.round > 15 ? " 🔥 <b>SUDDEN DEATH</b>" : ""} · ${esc(G.p[0].name)} <b>${(G.fw || [0, 0])[0]}</b> – <b>${(G.fw || [0, 0])[1]}</b> ${esc(G.p[1].name)}`;
   if(NET.on && NET.host) netState();
 }
 
@@ -1225,10 +1243,10 @@ function finish(won){
       <tr><th>Glory earned</th><td>+${glory}</td></tr></table>
       <p class="hmsg">${parts}.<br>You now have <b>${META.glory}</b> Glory. ${nextGoal()}</p>`;
   } else {
-    const [a,b] = G.p, win = a.hp > 0 ? a : b, on = G.online;
-    html = `<h2>${on && win === a ? "🏆 " : ""}${esc(win.name)} wins!</h2><table>
+    const [a,b] = G.p, fw = G.fw || [0, 0], win = fw[0] !== fw[1] ? (fw[0] > fw[1] ? a : b) : (a.hp > 0 ? a : b), on = G.online;
+    html = `<h2>${on && win === a ? "🏆 " : ""}${esc(win.name)} wins the match ${Math.max(...fw)}–${Math.min(...fw)}!</h2><table>
       <tr><th></th><th>${esc(a.name)}</th><th>${esc(b.name)}</th></tr>
-      <tr><th>HP left</th><td>${a.hp}</td><td>${b.hp}</td></tr>
+      <tr><th>HP left (last fight)</th><td>${a.hp}</td><td>${b.hp}</td></tr>
       <tr><th>Damage dealt</th><td>${a.dealt}</td><td>${b.dealt}</td></tr>
       <tr><th>Rounds won</th><td>${a.wins}</td><td>${b.wins}</td></tr>
       <tr><th>Speed</th><td>${wpm(a)} WPM</td><td>${wpm(b)} WPM</td></tr>
@@ -1316,7 +1334,7 @@ function netClose(){
   try{ NET.conn && NET.conn.close && NET.conn.close(); }catch(e){}
   try{ NET.peer && NET.peer.destroy(); }catch(e){}
   try{ NET.ch && NET.ch.close(); }catch(e){}
-  Object.assign(NET, {on:false, host:false, conn:null, peer:null, ch:null, code:"", lat:0, myHero:null, oppHero:null, ready:false, oppReady:false, starting:false, timer:null, iRematch:false, oppRematch:false});
+  Object.assign(NET, {myRealm:undefined, oppRealm:undefined, arenaStage:false, aReady:false, oppAReady:false, oppName:"", on:false, host:false, conn:null, peer:null, ch:null, code:"", lat:0, myHero:null, oppHero:null, ready:false, oppReady:false, starting:false, timer:null, iRematch:false, oppRematch:false});
 }
 function netLost(){
   if(!NET.conn) return;
@@ -1325,6 +1343,7 @@ function netLost(){
 }
 function netBind(conn){
   NET.conn = conn;
+  NET.send({t:"name", name:PN.a});
   if(conn.on){ conn.on("data", netRecv); conn.on("close", netLost); conn.on("error", netLost); }
   if(NET.host){ NET.timer = setInterval(() => NET.send({t:"ping", ts:performance.now()}), 2000); NET.send({t:"ping", ts:performance.now()}); }
 }
@@ -1387,31 +1406,32 @@ function trySubmit(i){
 function onlineBegin(delay, host){
   cancelAnimationFrame(raf); G.busy = true; G.hideWord = true;
   const r = G.round, id = runId;
-  if(host) NET.send({t:"round", n:G.round, word:G.word, rev:G.rev, gold:G.gold, tLimit:G.tLimit, delay});
+  if(host) NET.send({t:"round", n:G.round, word:G.word, rev:G.rev, gold:G.gold, fog:G.fog, tLimit:G.tLimit, delay});
   draw(); renderWords(); $("tfill").style.width = "100%"; $("tfill").style.backgroundColor = "";
   bigPop("GET READY!", "gold low", true);
   setTimeout(() => {
     if(id !== runId || !G || G.round !== r) return;
     G.hideWord = false; G.busy = false; G.tStart = performance.now();
     $("i0").disabled = false; $("i0").focus(); renderWords(); bigPop("GO!", "orange", true);
+    if(G.gold) roundFx("gold"); if(G.fog) roundFx("fog", curRealm().wx.key);
     raf = requestAnimationFrame(tick);
   }, delay);
 }
 function netState(){ NET.send({t:"state", r:G.round, p:G.p.map(p => ({hp:p.hp, max:p.max, inv:p.inv, shield:p.shield, bomb:p.bomb, fury:p.fury, streak:p.streak, locked:p.locked, wins:p.wins, dealt:p.dealt}))}); }
-function netOver(){ NET.send({t:"over", p:G.p.map(p => ({hp:p.hp, chars:p.chars, correct:p.correct, time:p.time, words:p.words, wins:p.wins, dealt:p.dealt, fumbles:p.fumbles}))}); finish(); }
+function netOver(){ NET.send({t:"over", fw:G.fw, p:G.p.map(p => ({hp:p.hp, chars:p.chars, correct:p.correct, time:p.time, words:p.words, wins:p.wins, dealt:p.dealt, fumbles:p.fumbles}))}); finish(); }
 function netRematch(){
   NET.send({t:"rematch"}); NET.iRematch = true;
   if(NET.oppRematch) return rematchGo();
   const b = $("again"); if(b){ b.disabled = true; b.textContent = "Waiting for rival…"; }
 }
-function rematchGo(){ NET.iRematch = NET.oppRematch = false; NET.ready = false; NET.oppReady = false; pvpSelect(); }   // keeps your character
+function rematchGo(){ NET.iRematch = NET.oppRematch = false; NET.ready = false; NET.oppReady = false; NET.arenaStage = NET.aReady = NET.oppAReady = false; NET.myRealm = NET.oppRealm = undefined; pvpSelect(); }   // keeps your character
 
 function netStartMatch(m){
   NET.iRematch = NET.oppRematch = false;
   NET.on = true; NET.starting = false; runId++; cancelAnimationFrame(raf); clearBg();
   const me = NET.host ? 0 : 1, order = NET.host ? [0, 1] : [1, 0], H = c => PVP_HEROES[m.h[c]];
-  const mkP = c => { const h = H(c), p = newPlayer(c === me ? PN.a : (NET.oppName || "Rival"), h.max); Object.assign(p, {dm:h.dm, dr:h.dr, perf:h.perf, furyAt:h.furyAt, fz:h.fz, cls:m.h[c]}); h.inv.forEach(k => p.inv.push(k)); return p; };
-  G = { mode:"pvp", online:true, adv:false, realm:0, step:0, coins:0, tbonus:0, goldy:0, dmgmult:1, kind:"normal", round:0, level:1, score:0, combo:0, busy:true, word:"", tStart:0, tLimit:0, p:order.map(mkP) };
+  const mkP = c => { const h = H(c), p = newPlayer(c === me ? PN.a : (NET.oppName || "Rival"), h.max); Object.assign(p, {dm:h.dm, dr:h.dr, perf:h.perf, furyAt:h.furyAt, fz:h.fz, cls:m.h[c]}); h.inv.forEach(k => p.inv.push(k)); p.i0 = [...p.inv]; return p; };
+  G = { mode:"pvp", online:true, adv:false, realm:m.realm || 0, step:0, coins:0, tbonus:0, goldy:0, dmgmult:1, kind:"normal", round:0, level:1, score:0, combo:0, busy:true, word:"", tStart:0, tLimit:0, p:order.map(mkP) };
   $("game").appendChild($("tip"));
   $("n0").textContent = PN.a + " · " + H(me).name; $("n1").textContent = (NET.oppName || "Rival") + " · " + H(1 - me).name;
   $("f0").innerHTML = heroFig(H(me).gif, H(me).icon); $("f1").innerHTML = heroFig(H(1 - me).gif, H(1 - me).icon, true);
@@ -1429,7 +1449,15 @@ function netRecv(m){
   switch(m.t){
     case "ping": NET.send({t:"pong", ts:m.ts}); break;
     case "pong": { const rtt = performance.now() - m.ts; NET.lat = Math.min(400, NET.lat ? NET.lat*0.6 + rtt/2*0.4 : rtt/2); break; }
-    case "hero": NET.oppHero = m.k; NET.oppName = cleanName(m.name, "Rival"); NET.oppReady = !!m.ready; if($("pvp").classList.contains("on") && !NET.on) pvpSelect(); if(NET.host && NET.ready && NET.oppReady) pvpHostStart(); break;
+    case "name": NET.oppName = cleanName(m.name, "Rival"); if(!m.re) NET.send({t:"name", name:PN.a, re:1});
+      if($("pvp").classList.contains("on") && !NET.on) pvpRefresh(); break;
+    case "hero": NET.oppHero = m.k; NET.oppName = cleanName(m.name, "Rival"); NET.oppReady = !!m.ready;
+      if(NET.ready && NET.oppReady && !NET.arenaStage) pvpArena(); else if($("pvp").classList.contains("on") && !NET.on) pvpRefresh(); break;
+    case "arena": NET.oppRealm = m.realm; NET.oppAReady = true;
+      if(NET.arenaStage && $("pvp").classList.contains("on") && !NET.on) pvpArena();
+      if(NET.host && NET.aReady) pvpHostStart(); break;
+    case "fight": if(!G || !G.online || NET.host) break;
+      G.fw = [m.fw[1], m.fw[0]]; G.fight = m.n; G.round = 0; ["f0", "f1"].forEach(id => $(id).classList.remove("dead", "enraged")); break;
     case "rematch": NET.oppRematch = true;
       if(NET.iRematch) rematchGo();
       else if($("results").classList.contains("on")){ const b = $("again"), n = $("rmNote");
@@ -1438,7 +1466,7 @@ function netRecv(m){
     case "go": netStartMatch(m); break;
     // ----- the host runs the game; the guest shows what the host sends -----
     case "round": if(!G || !G.online || NET.host) break;
-      G.round = m.n; G.word = m.word; G.rev = m.rev; G.gold = m.gold; G.fog = false; G.tLimit = m.tLimit;
+      G.round = m.n; G.word = m.word; G.rev = m.rev; G.gold = m.gold; G.fog = !!m.fog; G.tLimit = m.tLimit;
       G.p.forEach(p => p.locked = false);
       [0, 1].forEach(i => { const inp = $("i" + i); inp.value = ""; inp._n = 0; inp.disabled = true; });
       onlineBegin(m.delay, false); break;
@@ -1457,23 +1485,30 @@ function netRecv(m){
     case "end": if(G && G.online && !NET.host){ G.busy = true; cancelAnimationFrame(raf); } break;
     case "fz": if(G && G.online) freezeLocal(m.ms); break;
     case "over": if(!G || !G.online || NET.host) break;
-      m.p.forEach((q, c) => Object.assign(G.p[1 - c], q)); G.busy = true; cancelAnimationFrame(raf); draw(); finish(); break;
+      if(m.fw) G.fw = [m.fw[1], m.fw[0]]; m.p.forEach((q, c) => Object.assign(G.p[1 - c], q)); G.busy = true; cancelAnimationFrame(raf); draw(); finish(); break;
   }
 }
 
 // ---------- PvP screens: menu, host, join, character select ----------
 function pvpMenu(msg = ""){
   netClose();
-  $("pvpBox").innerHTML = `<h2>PvP</h2>${msg ? `<p class="perr">${msg}</p>` : ""}<p>Two players race to type the same word. Pick a character and fight until one runs out of HP. After round 15 it becomes SUDDEN DEATH.</p>
-    <div class="pnames"><label>Your name<input id="pvName" class="pnamein" maxlength="12" autocomplete="off" value="${esc(PN.a)}"></label>
-    <label>Player 2 (same keyboard)<input id="pvName2" class="pnamein" maxlength="12" autocomplete="off" value="${esc(PN.b)}"></label></div>
+  $("pvpBox").innerHTML = `<h2>PvP</h2>${msg ? `<p class="perr">${msg}</p>` : ""}<p>Two players race to type the same word. Pick a character, then pick the venue. It is a best of 3: win 2 fights to win the match. In each fight, the first to run out of HP loses. After round 15 it becomes SUDDEN DEATH.</p>
+    <div class="pnames"><label>Your name<input id="pvName" class="pnamein" maxlength="12" autocomplete="off" value="${esc(PN.a === "Player 1" ? "" : PN.a)}" placeholder="Type your name"></label></div>
     <p class="rec">Online record: <b>${(META.pvp || {}).w || 0}</b> W – <b>${(META.pvp || {}).l || 0}</b> L</p>
     <div class="menu pvm"><button id="pvHost">Host game<small>You get a code to share with a friend</small></button>
     <button id="pvJoin" class="alt">Join game<small>Type the code your friend gives you</small></button>
     <button id="pvLocal" class="ghost">Same keyboard<small>Two players on this computer</small></button></div>`;
-  const sv = () => { PN.a = cleanName($("pvName").value, "Player 1"); PN.b = cleanName($("pvName2").value, "Player 2"); saveNames(); };
-  $("pvHost").onclick = () => { sv(); pvpHost(); }; $("pvJoin").onclick = () => { sv(); pvpJoin(); }; $("pvLocal").onclick = () => { sv(); start("pvp"); };
+  const sv = () => { PN.a = cleanName($("pvName").value, "Player 1"); saveNames(); };
+  $("pvHost").onclick = () => { sv(); pvpHost(); }; $("pvJoin").onclick = () => { sv(); pvpJoin(); }; $("pvLocal").onclick = () => { sv(); pvpLocalNames(); };
   show("pvp");
+}
+function pvpLocalNames(){
+  $("pvpBox").innerHTML = `<h2>Same keyboard</h2><p>Both players use this computer. Type each name.</p>
+    <div class="pnames"><label>Player 1<input id="pvN1" class="pnamein" maxlength="12" autocomplete="off" value="${esc(PN.a)}"></label>
+    <label>Player 2<input id="pvN2" class="pnamein" maxlength="12" autocomplete="off" value="${esc(PN.b)}"></label></div>
+    <div class="row"><button id="pvStart">Start</button> <button class="ghost" id="pvBack">Back</button></div>`;
+  $("pvStart").onclick = () => { PN.a = cleanName($("pvN1").value, "Player 1"); PN.b = cleanName($("pvN2").value, "Player 2"); saveNames(); start("pvp"); };
+  $("pvBack").onclick = () => pvpMenu(); show("pvp");
 }
 function pvpHost(){
   $("pvpBox").innerHTML = `<h2>Host a game</h2><p>Setting up your game…</p><button class="ghost" id="pvBack">Cancel</button>`;
@@ -1512,8 +1547,8 @@ function pvpSelect(){
       <span class="stat"><em>DMG ×${h.dm}</em><i style="width:${h.dm/1.3*100}%"></i></span>
       <span class="items">${h.inv.map(x => sprite(POWERS[x].icon)).join("")}</span>
       <small>${h.perk}</small></button>`).join("");
-  const you = NET.ready ? `You: ${PVP_HEROES[NET.myHero].name} ✓ ready` : NET.myHero ? `You: ${PVP_HEROES[NET.myHero].name}` : "You: choosing…";
-  const opp = NET.oppReady ? `${esc(NET.oppName || "Rival")}: ${PVP_HEROES[NET.oppHero].name} ✓ ready` : "Rival: choosing…";
+  const you = NET.ready ? `${esc(PN.a)}: ${PVP_HEROES[NET.myHero].name} ✓ ready` : NET.myHero ? `${esc(PN.a)}: ${PVP_HEROES[NET.myHero].name}` : `${esc(PN.a)}: choosing…`;
+  const opp = NET.oppReady ? `${esc(NET.oppName || "Rival")}: ${PVP_HEROES[NET.oppHero].name} ✓ ready` : `${esc(NET.oppName || "Rival")}: choosing…`;
   $("pvpBox").innerHTML = `<h2>Choose your character</h2><div class="choices cards">${cards}</div>
     <div class="pst"><span>${you}</span><span>${opp}</span></div>
     <button id="pvReady"${NET.myHero && !NET.ready ? "" : " disabled"}>${NET.ready ? "Waiting for your rival…" : "Ready!"}</button>`;
@@ -1521,15 +1556,40 @@ function pvpSelect(){
     const c = e.target.closest("[data-h]");
     if(c && !NET.ready){ NET.myHero = c.dataset.h; return pvpSelect(); }
     if(e.target.closest("#pvReady") && NET.myHero && !NET.ready){
-      NET.ready = true; NET.send({t:"hero", k:NET.myHero, ready:true, name:PN.a}); pvpSelect();
-      if(NET.host && NET.oppReady) pvpHostStart();
+      NET.ready = true; NET.send({t:"hero", k:NET.myHero, ready:true, name:PN.a});
+      if(NET.oppReady) pvpArena(); else pvpSelect();
+    }
+  };
+  show("pvp");
+}
+const pvpRefresh = () => NET.arenaStage ? pvpArena() : pvpSelect();
+function pvpArena(){
+  NET.arenaStage = true;
+  const cards = [null, ...REALMS.keys()].map(r => {
+    const R = r === null ? null : REALMS[r];
+    return `<button class="venue${NET.myRealm === r ? " sel" : ""}${R ? "" : " rnd"}" data-r="${r === null ? "any" : r}"${R ? ` style='background-image:${bgUrl(R.bgImg)}'` : ""}${NET.aReady ? " disabled" : ""}>
+      <span class="vn">${R ? R.name : "?"}</span><small>${R ? "Weather: " + R.wx.name : "Random venue"}</small></button>`;
+  }).join("");
+  const rival = esc(NET.oppName || "Rival");
+  const you = NET.aReady ? `${esc(PN.a)}: ✓ locked in` : `${esc(PN.a)}: choosing…`;
+  const opp = NET.oppAReady ? `${rival}: ✓ locked in` : `${rival}: choosing…`;
+  $("pvpBox").innerHTML = `<h2>Choose the venue</h2><p>Each venue has its own words and weather that hides letters. If you pick different venues, one of the two is chosen at random.</p>
+    <div class="venues">${cards}</div>
+    <div class="pst"><span>${you}</span><span>${opp}</span></div>
+    <button id="pvLock"${NET.myRealm !== undefined && !NET.aReady ? "" : " disabled"}>${NET.aReady ? "Waiting for your rival…" : "Lock in venue"}</button>`;
+  $("pvpBox").onclick = e => {
+    const a = e.target.closest("[data-r]");
+    if(a && !NET.aReady){ NET.myRealm = a.dataset.r === "any" ? null : +a.dataset.r; return pvpArena(); }
+    if(e.target.closest("#pvLock") && NET.myRealm !== undefined && !NET.aReady){
+      NET.aReady = true; NET.send({t:"arena", realm:NET.myRealm}); pvpArena();
+      if(NET.host && NET.oppAReady) pvpHostStart();
     }
   };
   show("pvp");
 }
 function pvpHostStart(){
   if(NET.starting) return; NET.starting = true;
-  setTimeout(() => { const m = {t:"go", h:[NET.myHero, NET.oppHero], realm:Math.floor(Math.random()*REALMS.length)}; NET.send(m); netStartMatch(m); }, 600);
+  setTimeout(() => { const picks = [NET.myRealm, NET.oppRealm].filter(r => r !== null && r !== undefined), realm = picks.length ? picks[Math.floor(Math.random()*picks.length)] : Math.floor(Math.random()*REALMS.length), m = {t:"go", h:[NET.myHero, NET.oppHero], realm}; NET.send(m); netStartMatch(m); }, 600);
 }
 
 // ---------- Sprite setup: shows every character the way it appears in a fight ----------
@@ -1798,6 +1858,6 @@ function pvpBalance(n = 20000){
 
 
 function pvpAnnounce(){
-  if(G.round === 1) bigPop(`${G.p[0].name} VS ${G.p[1].name}`, "gold vs");
+  if(G.round === 1) bigPop((G.fight || 1) > 1 ? `FIGHT ${G.fight}!` : `${G.p[0].name} VS ${G.p[1].name}`, "gold vs");
   else if(G.round === 16) bigPop("SUDDEN DEATH!", "red");
 }
