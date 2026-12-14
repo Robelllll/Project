@@ -1856,7 +1856,6 @@ function pvpBalance(n = 20000){
   console.table(rows);
 }
 
-
 function pvpAnnounce(){
   if(G.round === 1) bigPop((G.fight || 1) > 1 ? `FIGHT ${G.fight}!` : `${G.p[0].name} VS ${G.p[1].name}`, "gold vs");
   else if(G.round === 16) bigPop("SUDDEN DEATH!", "red");
