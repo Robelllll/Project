@@ -556,3 +556,34 @@ kbd{display:inline-block;min-width:22px;padding:0 5px;margin:0 1px;border:3px so
 .pst{display:flex;justify-content:space-around;gap:10px;margin:12px 0;font-size:24px}
 #pvpBox .card[disabled]{opacity:.7;cursor:default}
 #pvpBox button:disabled{opacity:.5;cursor:default}
+
+/* ---- Training Hall v3 ---- */
+.card .lvl{font:400 9px var(--px);color:var(--mut)}
+.card .nxt{color:#2f7a1a}
+.goal{margin:2px 0 6px!important;font-size:22px!important;color:#2f7a1a}
+.slotrow{gap:12px}
+.slot{width:auto;min-width:170px;height:auto;padding:5px 12px;display:flex;align-items:center;gap:10px;text-align:left}
+.slot.full > span{display:flex;flex-direction:column}
+.slot b{font:400 10px var(--px)}
+.slot small{font:400 18px/1 var(--vt);color:var(--mut)}
+.mtxt small{font-size:19px;color:var(--mut)}
+.bought{animation:bought .8s steps(6)}
+@keyframes bought{0%,40%{background:#ffe27a;box-shadow:0 0 22px 8px rgba(255,200,60,.95);transform:scale(1.08)}100%{transform:scale(1)}}
+.hhead.bought{animation:bought .8s steps(6)}
+
+/* ---- PvP ---- */
+.pop.crit{font-size:34px}
+.stat{position:relative;display:block;width:100%;height:18px;border:3px solid var(--ink);background:var(--ink);text-align:left}
+.stat i{display:block;height:100%;background:var(--green)}
+.stat em{position:absolute;left:4px;top:0;font:400 8px/12px var(--px);color:var(--hi);font-style:normal;text-shadow:1px 1px 0 var(--ink)}
+.items{display:flex;gap:4px;justify-content:center}
+.items .spr{display:inline-block;width:28px;height:28px}
+
+
+/* ---- PvP names, record, VS banner ---- */
+.big.vs{font-size:22px}
+.pnames{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;margin:6px 0}
+.pnames label{font-size:22px;display:flex;flex-direction:column;gap:2px}
+.pnamein{width:240px;margin:0;font-size:28px}
+#pvpBox .pnamein{width:240px;margin:0}
+.rec{font-size:24px;color:var(--mut)}

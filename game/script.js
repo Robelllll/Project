@@ -163,7 +163,9 @@ function pick(tier){
   if(tier === 0) return fresh(R.easy);
   if(tier === 1) return fresh(R.mid);
   if(tier === 2) return fresh(R.hard);
-  return fresh(R.easy) + " " + fresh(R.mid);
+  if(tier === 3) return fresh(R.easy) + " " + fresh(R.mid);
+  if(tier === 4) return fresh(R.mid) + " " + fresh(R.mid);
+  return fresh(R.mid) + " " + fresh(R.hard);   // level 11+ keeps getting harder
 }
 
 const POWERS = {
@@ -193,13 +195,12 @@ function usePower(i, slot){
   if(k==="bomb"){ p.bomb = true; text = `${p.name}’s next hit does double damage! 💣`; }
   if(k==="freeze"){
     if(G.mode==="single"){ G.tLimit += 4; text = "Time frozen: +4 seconds! ❄️"; }
-    else if(NET.on){
-      text = `${G.p[1-i].name} is frozen for 2 seconds! ❄️`;
-      if(1-i === 0) freezeLocal(2000); else NET.send({t:"fz", ms:2000});
-    } else {
-      const o = 1-i, r = G.round, inp = $("i"+o);
-      inp.disabled = true; text = `${G.p[o].name} is frozen for 2 seconds! ❄️`;
-      setTimeout(() => { if(G.round===r && !G.busy && !G.p[o].locked) inp.disabled = false; }, 2000);
+    else {
+      const ms = p.fz || 2000, o = 1-i, sec = ms/1000;
+      text = `${G.p[o].name} is frozen for ${sec} seconds! ❄️`;
+      if(NET.on){ if(o === 0) freezeLocal(ms); else NET.send({t:"fz", ms}); }
+      else { const r = G.round, inp = $("i"+o); inp.disabled = true;
+        setTimeout(() => { if(G.round===r && !G.busy && !G.p[o].locked) inp.disabled = false; }, ms); }
     }
   }
   setMsg(text); draw();
@@ -483,15 +484,15 @@ function spawn(kind){
   setScene(R, boss);
 }
 
-function newPlayer(name, max){ return {name, max, hp:max, locked:false, chars:0, correct:0, time:0, words:0, inv:[], shield:false, bomb:false, streak:0, fury:0, poison:0}; }
+function newPlayer(name, max){ return {name, max, hp:max, locked:false, chars:0, correct:0, time:0, words:0, inv:[], shield:false, bomb:false, streak:0, fury:0, poison:0, dealt:0, wins:0, fumbles:0}; }
 
 function start(mode){
   const adv = mode === "adventure"; if(adv) mode = "single";
   runId++;
   clearBg();
-  G = { mode, adv, realm:0, step:0, coins:0, tbonus:0, goldy:0, dmgmult:1, kind:"normal", round:0, level:1, score:0, combo:0, busy:true, word:"", tStart:0, tLimit:0,
-        p:[ newPlayer(mode==="pvp"?"Player 1":"You",100),
-            mode==="pvp" ? newPlayer("Player 2",100) : newPlayer("Enemy",45) ] };
+  G = { mode, adv, kills:0, mileGlory:0, realm:0, step:0, coins:0, tbonus:0, goldy:0, dmgmult:1, kind:"normal", round:0, level:1, score:0, combo:0, busy:true, word:"", tStart:0, tLimit:0,
+        p:[ newPlayer(mode==="pvp"?PN.a:"You",100),
+            mode==="pvp" ? newPlayer(PN.b,100) : newPlayer("Enemy",45) ] };
   if(mode !== "pvp"){
     const U = META.up, p0 = G.p[0];
     const rk = META.rank || 0;   // Mastery ranks from the Training Hall
@@ -513,12 +514,14 @@ function start(mode){
 
 function nextRound(){
   G.round++;
+  if(G.mode==="pvp") pvpAnnounce();
   const tier = G.mode==="pvp" ? Math.floor((G.round-1)/3) : Math.floor((G.level-1)/2);
   G.word = pick(tier);
   const len = G.word.length;
   G.tLimit = G.mode==="pvp" ? 3 + len*0.6
            : (3 + len*0.55) * Math.max(0.55, 1 - (G.level-1)*0.06);
   G.tLimit *= 1 + G.tbonus;
+  if(G.mode === "pvp") G.tLimit *= Math.max(0.7, 1 - (G.round - 1) * 0.02);   // the clock tightens every round
   if(G.mode === "single"){ const e = G.p[1]; G.tLimit *= TRAITS[e.trait || "normal"].time * (e.enraged ? 0.8 : 1); }
   G.p.forEach(p => p.locked = false);
   G.busy = false; G.tStart = performance.now(); G.lastT = G.tStart;
@@ -612,7 +615,7 @@ function submit(i, ov){   // ov = {typed, secs} when the finish came from the ot
   if(acc < (G.mode === "pvp" ? MIN_ACC : 1)){
     if(G.mode==="pvp"){
       p.locked = true; $("i"+i).disabled = true;
-      setMsg(p.name + " fumbled the word!");
+      p.fumbles++; setMsg(p.name + " fumbled the word!"); bigPop("FUMBLE!", "red low");
       if(G.p.every(q => q.locked)) endRound("Both fumbled. No damage.", null);
       return;
     }
@@ -623,11 +626,19 @@ function submit(i, ov){   // ov = {typed, secs} when the finish came from the ot
   if(p.fury > 0){ dmg *= 2; p.fury--; }
   if(G.rev) dmg = Math.round(dmg * 1.5);
   const perfect = acc === 1 && ratio >= 0.5;
-  if(perfect) dmg = Math.round(dmg * 1.25);
+  if(perfect) dmg = Math.round(dmg * (G.mode === "pvp" ? (p.perf || 1.25) : 1.25));
+  let ls = false;
+  if(G.mode === "pvp"){
+    if(G.round > 15) dmg = Math.round(dmg * (1 + 0.1 * (G.round - 15)));         // Sudden Death: +10% damage per round
+    if(p.hp > 0 && p.hp <= p.max * 0.25){ dmg = Math.round(dmg * 1.2); ls = true; }   // Last Stand: +20% at 25% HP or less
+  }
   if(G.mode==="single"){ G.combo++; G.score += dmg*10 + G.combo*5; }
+  p.wins++;
   const dealt = hurt(1-i, dmg);
   let text = dealt ? `${p.name} hits for ${dealt}! (${Math.round(acc*100)}%)` : `${p.name === "You" ? "Your" : p.name + "’s"} hit was blocked by a shield! 🛡️`;
   if(!dealt && G.lastBlock === "guard") text = "The guard's shield absorbed your hit!";
+  if(!dealt && G.mode === "pvp") bigPop("BLOCKED!", "gold low");
+  if(ls && dealt) bigPop("LAST STAND!", "red low");
   if(perfect){ text = "⭐ PERFECT! " + text; bigPop("PERFECT!", "gold"); }
   if(G.mode==="single" && G.charging && G.p[1].hp > 0){
     if(ratio >= 0.4) text += " ⚡ Slam interrupted!";
@@ -635,7 +646,7 @@ function submit(i, ov){   // ov = {typed, secs} when the finish came from the ot
   }
   if(G.gold) text += " " + award(i);
   G.p[1-i].streak = 0; p.streak++;
-  if(p.streak % 5 === 0){ p.fury = 2; text += " 🔥 FURY! Next 2 hits do double damage!"; bigPop("FURY!", "orange"); }
+  if(p.streak % (p.furyAt || 5) === 0){ p.fury = 2; text += " 🔥 FURY! Next 2 hits do double damage!"; bigPop("FURY!", "orange"); }
   endRound(text, G.p[1-i]);
 }
 
@@ -1123,12 +1134,14 @@ function hurt(i, dmg){
     setTimeout(() => { shieldBreak(i, false); pop(i, "🛡️ blocked", "blk"); }, 300);
     return 0;
   }
+  if(p.dr && p.dr !== 1) dmg = Math.max(1, Math.round(dmg * p.dr));   // Knight's damage reduction
+  G.p[1-i].dealt += dmg;                                                // total damage dealt (for results)
   p.hp = Math.max(0, p.hp - dmg);
   if(i === 1 && p.sig === "phase" && !p.enraged && p.hp > 0 && p.hp <= p.max / 2){
     p.enraged = true; bigPop("DRAGON ENRAGED!", "red"); sigFx("phase");
   }
   attackFx(1-i, i, false); netFx(i, dmg, false);
-  setTimeout(() => pop(i, "−" + dmg, "dmg"), 300);
+  setTimeout(() => pop(i, "−" + dmg, dmg >= 22 ? "dmg crit" : "dmg"), 300);
   return dmg;
 }
 
@@ -1145,11 +1158,15 @@ function endRound(text, target){
     if(G.mode==="single"){
       if(G.p[0].hp <= 0) return finish();
       if(G.p[1].hp <= 0){
+        G.kills++;
         if(G.adv) return advWin();
         G.score += G.level*50; G.level++;
         spawn(G.level % 5 === 0 ? "boss" : "normal");
         G.p[0].hp = Math.min(G.p[0].max, G.p[0].hp + 15);
-        $("msg").textContent = "Enemy defeated! Level " + G.level + (G.p[1].mega ? " – MEGA BOSS!" : G.p[1].boss ? " – BOSS FIGHT!" : ""); draw();
+        const mg = milestoneGlory(G.level); G.mileGlory += mg;
+        $("msg").textContent = "Enemy defeated! Level " + G.level + (G.p[1].mega ? " – MEGA BOSS!" : G.p[1].boss ? " – BOSS FIGHT!" : "") + (mg ? ` 🏆 Milestone: +${mg} Glory!` : "");
+        if(mg) bigPop(`MILESTONE +${mg} GLORY`, "gold low");
+        draw();
         return setTimeout(() => { if(id === runId) nextRound(); }, 1000);
       }
     } else if(G.p.some(p => p.hp <= 0)) return NET.on ? netOver() : finish();
@@ -1174,7 +1191,9 @@ function draw(){
   $("score").textContent = G.score;
   $("pn0").classList.toggle("low", G.p[0].hp > 0 && G.p[0].hp / G.p[0].max <= 0.25);
   $("combo").innerHTML = G.mode==="single" ? `Combo <b>${G.combo}</b>` : "";
-  $("info").innerHTML = G.adv ? `${REALMS[G.realm].icon} <b>${REALMS[G.realm].name}</b>, ${G.kind === "boss" ? "guardian fight" : "stage " + (G.step + 1) + " of 4"}` : G.mode==="single" ? `Level <b>${G.level}</b>` : `Round <b>${G.round}</b>`;
+  $("info").innerHTML = G.adv ? `${REALMS[G.realm].icon} <b>${REALMS[G.realm].name}</b>, ${G.kind === "boss" ? "guardian fight" : "stage " + (G.step + 1) + " of 4"}`
+    : G.mode==="single" ? `Level <b>${G.level}</b> · Best <b>${Math.max(META.bestLevel || 0, G.level)}</b>`
+    : `Round <b>${G.round}</b>${G.round > 15 ? " 🔥 <b>SUDDEN DEATH</b>" : ""} · ${G.online ? "You" : "P1"} <b>${G.p[0].wins}</b> – <b>${G.p[1].wins}</b> ${G.online ? "Rival" : "P2"}`;
   if(NET.on && NET.host) netState();
 }
 
@@ -1189,27 +1208,37 @@ function finish(won){
     try{ localStorage.setItem("keystrikeHigh", best); }catch(e){}
     $("hs").textContent = best;
     const p = G.p[0];
-    const glory = Math.floor(G.score / 150) + (won ? 20 : 0) + (G.adv ? G.realm * 3 : 0);
-    META.glory += glory; saveMeta();
+    const newLvl = !G.adv && G.level > (META.bestLevel || 0);
+    if(!G.adv) META.bestLevel = Math.max(META.bestLevel || 0, G.level);
+    const gs = Math.floor(G.score / 150), gw = won ? 20 : 0, gr = G.adv ? G.realm * 3 : 0, gm = G.mileGlory || 0;
+    const glory = gs + gw + gr + gm;
+    META.glory += glory; saveMeta(); $("bl").textContent = META.bestLevel || 0;
+    const parts = [`score +${gs}`, gw && `victory +${gw}`, gr && `realms +${gr}`, gm && `milestones +${gm}`].filter(Boolean).join(", ");
     html = `<h2>${won ? "🏆 Adventure complete!" : "Game over"}</h2><table>
       ${G.adv ? `<tr><th>Realm</th><td>${REALMS[G.realm].icon} ${REALMS[G.realm].name}</td></tr>` : ""}
-      <tr><th>Level reached</th><td>${G.level}</td></tr>
+      <tr><th>Level reached</th><td>${G.level}${newLvl ? " (new best!)" : ""}</td></tr>
+      ${G.adv ? "" : `<tr><th>Best level</th><td>${META.bestLevel}</td></tr>`}
+      <tr><th>Enemies defeated</th><td>${G.kills || 0}</td></tr>
       <tr><th>Score</th><td>${G.score}${isNew ? " (new high score!)" : ""}</td></tr>
       <tr><th>Typing speed</th><td>${wpm(p)} WPM</td></tr>
       <tr><th>Accuracy</th><td>${accp(p)}%</td></tr>
-      <tr><th>High score</th><td>${best}</td></tr>
-      <tr><th>Glory earned</th><td>+${glory}</td></tr></table>`;
+      <tr><th>Glory earned</th><td>+${glory}</td></tr></table>
+      <p class="hmsg">${parts}.<br>You now have <b>${META.glory}</b> Glory. ${nextGoal()}</p>`;
   } else {
-    const [a,b] = G.p, win = a.hp > 0 ? a : b;
-    html = `<h2>${win.name} wins!</h2><table>
-      <tr><th></th><th>${a.name}</th><th>${b.name}</th></tr>
+    const [a,b] = G.p, win = a.hp > 0 ? a : b, on = G.online;
+    html = `<h2>${on && win === a ? "🏆 " : ""}${esc(win.name)} wins!</h2><table>
+      <tr><th></th><th>${esc(a.name)}</th><th>${esc(b.name)}</th></tr>
       <tr><th>HP left</th><td>${a.hp}</td><td>${b.hp}</td></tr>
+      <tr><th>Damage dealt</th><td>${a.dealt}</td><td>${b.dealt}</td></tr>
+      <tr><th>Rounds won</th><td>${a.wins}</td><td>${b.wins}</td></tr>
       <tr><th>Speed</th><td>${wpm(a)} WPM</td><td>${wpm(b)} WPM</td></tr>
       <tr><th>Accuracy</th><td>${accp(a)}%</td><td>${accp(b)}%</td></tr>
-      <tr><th>Words typed</th><td>${a.words}</td><td>${b.words}</td></tr></table>`;
+      <tr><th>Words typed</th><td>${a.words}</td><td>${b.words}</td></tr>
+      <tr><th>Fumbles</th><td>${a.fumbles}</td><td>${b.fumbles}</td></tr></table>`;
+    if(on){ META.pvp = META.pvp || {w:0, l:0}; if(win === a) META.pvp.w++; else META.pvp.l++; saveMeta(); }
   }
   if(NET.on){
-    $("resBox").innerHTML = html + `<button id="again">Rematch</button> <button class="ghost" id="home">Menu</button>`;
+    $("resBox").innerHTML = html + `<p class="hmsg" id="rmNote">${NET.oppRematch ? "Your rival wants a rematch!" : ""}</p><button id="again">${NET.oppRematch ? "Accept rematch" : "Rematch"}</button> <button class="ghost" id="home">Menu</button>`;
     $("again").onclick = netRematch; $("home").onclick = () => { netClose(); clearBg(); show("menu"); };
     return show("results");
   }
@@ -1265,15 +1294,21 @@ document.addEventListener("keydown", e => {
 // ---------- Online PvP: host a game, share the code, join with the code. Peer to peer, no server of your own needed. ----------
 const PEER_PREFIX = "keystrike-";
 const LOCALNET = /[?&]net=local/.test(location.search);   // test mode: two browser tabs on the same computer
-const NET = {on:false, host:false, conn:null, peer:null, ch:null, code:"", lat:0, myHero:null, oppHero:null, ready:false, oppReady:false, starting:false, timer:null,
+const NET = {on:false, host:false, conn:null, peer:null, ch:null, code:"", lat:0, myHero:null, oppHero:null, ready:false, oppReady:false, starting:false, timer:null, iRematch:false, oppRematch:false,
   send(m){ try{ if(NET.conn && NET.conn.open !== false) NET.conn.send(m); }catch(e){} }};
 const PVP_HEROES = {
-  knight:{name:"Knight", gif:"knight.gif", icon:"🛡️", max:120, dm:1, inv:["shield"], desc:"120 HP. Starts with a Shield."},
-  wizard:{name:"Wizard", gif:"wizard.gif", icon:"🧙", max:90, dm:1.2, inv:["bomb"], desc:"90 HP and +20% damage. Starts with a Bomb."},
-  rogue:{name:"Rogue", gif:"rogue.gif", icon:"🥷", max:100, dm:1.1, inv:["freeze","heal"], desc:"100 HP and +10% damage. Starts with Freeze and Heal."}
+  knight:{name:"Knight", gif:"knight.gif", icon:"🛡️", max:105, dm:1.0, dr:0.9, perf:1.25, furyAt:5, fz:2000, inv:["shield"], perk:"Iron Will: takes 10% less damage."},
+  wizard:{name:"Wizard", gif:"wizard.gif", icon:"🧙", max:95, dm:1.2, dr:1, perf:1.25, furyAt:3, fz:2000, inv:["bomb"], perk:"Arcane Fury: Fury after 3 hits in a row (others need 5)."},
+  rogue:{name:"Rogue", gif:"rogue.gif", icon:"🥷", max:105, dm:1.0, dr:1, perf:1.5, furyAt:5, fz:3000, inv:["freeze","heal"], perk:"Precision: Perfect hits do +50% (others +25%). Freeze lasts 3s."}
 };
 const netFx = (c, dmg, blocked) => { if(NET.on && NET.host) NET.send({t:"fx", c, dmg, blocked}); };
 const netCode = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; return Array.from({length:5}, () => A[Math.floor(Math.random()*A.length)]).join(""); };
+
+const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const cleanName = (t, d) => (String(t || "").replace(/[^\w .\-]/g, "").trim().slice(0, 12)) || d;
+let PN = {a:"Player 1", b:"Player 2"};   // a = you (and Player 1 on the same keyboard), b = Player 2 on the same keyboard
+try{ PN = Object.assign(PN, JSON.parse(localStorage.getItem("keystrikeNames") || "{}")); }catch(e){}
+const saveNames = () => { try{ localStorage.setItem("keystrikeNames", JSON.stringify(PN)); }catch(e){} };
 
 function netClose(){
   clearInterval(NET.timer);
@@ -1281,7 +1316,7 @@ function netClose(){
   try{ NET.conn && NET.conn.close && NET.conn.close(); }catch(e){}
   try{ NET.peer && NET.peer.destroy(); }catch(e){}
   try{ NET.ch && NET.ch.close(); }catch(e){}
-  Object.assign(NET, {on:false, host:false, conn:null, peer:null, ch:null, code:"", lat:0, myHero:null, oppHero:null, ready:false, oppReady:false, starting:false, timer:null});
+  Object.assign(NET, {on:false, host:false, conn:null, peer:null, ch:null, code:"", lat:0, myHero:null, oppHero:null, ready:false, oppReady:false, starting:false, timer:null, iRematch:false, oppRematch:false});
 }
 function netLost(){
   if(!NET.conn) return;
@@ -1362,17 +1397,23 @@ function onlineBegin(delay, host){
     raf = requestAnimationFrame(tick);
   }, delay);
 }
-function netState(){ NET.send({t:"state", r:G.round, p:G.p.map(p => ({hp:p.hp, max:p.max, inv:p.inv, shield:p.shield, bomb:p.bomb, fury:p.fury, streak:p.streak, locked:p.locked}))}); }
-function netOver(){ NET.send({t:"over", p:G.p.map(p => ({hp:p.hp, chars:p.chars, correct:p.correct, time:p.time, words:p.words}))}); finish(); }
-function netRematch(){ NET.send({t:"rematch"}); NET.ready = false; NET.oppReady = false; NET.myHero = null; pvpSelect(); }
+function netState(){ NET.send({t:"state", r:G.round, p:G.p.map(p => ({hp:p.hp, max:p.max, inv:p.inv, shield:p.shield, bomb:p.bomb, fury:p.fury, streak:p.streak, locked:p.locked, wins:p.wins, dealt:p.dealt}))}); }
+function netOver(){ NET.send({t:"over", p:G.p.map(p => ({hp:p.hp, chars:p.chars, correct:p.correct, time:p.time, words:p.words, wins:p.wins, dealt:p.dealt, fumbles:p.fumbles}))}); finish(); }
+function netRematch(){
+  NET.send({t:"rematch"}); NET.iRematch = true;
+  if(NET.oppRematch) return rematchGo();
+  const b = $("again"); if(b){ b.disabled = true; b.textContent = "Waiting for rival…"; }
+}
+function rematchGo(){ NET.iRematch = NET.oppRematch = false; NET.ready = false; NET.oppReady = false; pvpSelect(); }   // keeps your character
 
 function netStartMatch(m){
+  NET.iRematch = NET.oppRematch = false;
   NET.on = true; NET.starting = false; runId++; cancelAnimationFrame(raf); clearBg();
   const me = NET.host ? 0 : 1, order = NET.host ? [0, 1] : [1, 0], H = c => PVP_HEROES[m.h[c]];
-  const mkP = c => { const h = H(c), p = newPlayer(`${h.name} (P${c + 1})`, h.max); p.dm = h.dm; p.cls = m.h[c]; h.inv.forEach(k => p.inv.push(k)); return p; };
+  const mkP = c => { const h = H(c), p = newPlayer(c === me ? PN.a : (NET.oppName || "Rival"), h.max); Object.assign(p, {dm:h.dm, dr:h.dr, perf:h.perf, furyAt:h.furyAt, fz:h.fz, cls:m.h[c]}); h.inv.forEach(k => p.inv.push(k)); return p; };
   G = { mode:"pvp", online:true, adv:false, realm:0, step:0, coins:0, tbonus:0, goldy:0, dmgmult:1, kind:"normal", round:0, level:1, score:0, combo:0, busy:true, word:"", tStart:0, tLimit:0, p:order.map(mkP) };
   $("game").appendChild($("tip"));
-  $("n0").textContent = "You · " + H(me).name; $("n1").textContent = "Rival · " + H(1 - me).name;
+  $("n0").textContent = PN.a + " · " + H(me).name; $("n1").textContent = (NET.oppName || "Rival") + " · " + H(1 - me).name;
   $("f0").innerHTML = heroFig(H(me).gif, H(me).icon); $("f1").innerHTML = heroFig(H(1 - me).gif, H(1 - me).icon, true);
   ["f0", "f1"].forEach(id => $(id).classList.remove("dead", "enraged"));
   $("pn1").classList.remove("boss", "charging");
@@ -1388,8 +1429,12 @@ function netRecv(m){
   switch(m.t){
     case "ping": NET.send({t:"pong", ts:m.ts}); break;
     case "pong": { const rtt = performance.now() - m.ts; NET.lat = Math.min(400, NET.lat ? NET.lat*0.6 + rtt/2*0.4 : rtt/2); break; }
-    case "hero": NET.oppHero = m.k; NET.oppReady = !!m.ready; if($("pvp").classList.contains("on") && !NET.on) pvpSelect(); if(NET.host && NET.ready && NET.oppReady) pvpHostStart(); break;
-    case "rematch": if($("results").classList.contains("on")){ NET.ready = false; NET.oppReady = false; NET.myHero = null; pvpSelect(); } break;
+    case "hero": NET.oppHero = m.k; NET.oppName = cleanName(m.name, "Rival"); NET.oppReady = !!m.ready; if($("pvp").classList.contains("on") && !NET.on) pvpSelect(); if(NET.host && NET.ready && NET.oppReady) pvpHostStart(); break;
+    case "rematch": NET.oppRematch = true;
+      if(NET.iRematch) rematchGo();
+      else if($("results").classList.contains("on")){ const b = $("again"), n = $("rmNote");
+        if(b) b.textContent = "Accept rematch"; if(n) n.textContent = "Your rival wants a rematch!"; }
+      break;
     case "go": netStartMatch(m); break;
     // ----- the host runs the game; the guest shows what the host sends -----
     case "round": if(!G || !G.online || NET.host) break;
@@ -1406,7 +1451,7 @@ function netRecv(m){
     case "fx": if(!G || !G.online || NET.host) break; {
       const d = 1 - m.c, a = 1 - d;
       play($("f" + d), "hit"); play($("f" + a), "atk"); attackFx(a, d, m.blocked);
-      setTimeout(() => { if(m.blocked){ shieldBreak(d, false); pop(d, "🛡️ blocked", "blk"); } else pop(d, "−" + m.dmg, "dmg"); }, 300); } break;
+      setTimeout(() => { if(m.blocked){ shieldBreak(d, false); pop(d, "🛡️ blocked", "blk"); } else pop(d, "−" + m.dmg, m.dmg >= 22 ? "dmg crit" : "dmg"); }, 300); } break;
     case "msg": if(G && G.online && !NET.host) $("msg").textContent = m.text; break;
     case "big": if(G && G.online && !NET.host) bigPop(m.text, m.cls, true); break;
     case "end": if(G && G.online && !NET.host){ G.busy = true; cancelAnimationFrame(raf); } break;
@@ -1419,11 +1464,15 @@ function netRecv(m){
 // ---------- PvP screens: menu, host, join, character select ----------
 function pvpMenu(msg = ""){
   netClose();
-  $("pvpBox").innerHTML = `<h2>PvP</h2>${msg ? `<p class="perr">${msg}</p>` : ""}<p>Two players race to type the same word. Pick your character and fight!</p>
+  $("pvpBox").innerHTML = `<h2>PvP</h2>${msg ? `<p class="perr">${msg}</p>` : ""}<p>Two players race to type the same word. Pick a character and fight until one runs out of HP. After round 15 it becomes SUDDEN DEATH.</p>
+    <div class="pnames"><label>Your name<input id="pvName" class="pnamein" maxlength="12" autocomplete="off" value="${esc(PN.a)}"></label>
+    <label>Player 2 (same keyboard)<input id="pvName2" class="pnamein" maxlength="12" autocomplete="off" value="${esc(PN.b)}"></label></div>
+    <p class="rec">Online record: <b>${(META.pvp || {}).w || 0}</b> W – <b>${(META.pvp || {}).l || 0}</b> L</p>
     <div class="menu pvm"><button id="pvHost">Host game<small>You get a code to share with a friend</small></button>
     <button id="pvJoin" class="alt">Join game<small>Type the code your friend gives you</small></button>
     <button id="pvLocal" class="ghost">Same keyboard<small>Two players on this computer</small></button></div>`;
-  $("pvHost").onclick = pvpHost; $("pvJoin").onclick = () => pvpJoin(); $("pvLocal").onclick = () => start("pvp");
+  const sv = () => { PN.a = cleanName($("pvName").value, "Player 1"); PN.b = cleanName($("pvName2").value, "Player 2"); saveNames(); };
+  $("pvHost").onclick = () => { sv(); pvpHost(); }; $("pvJoin").onclick = () => { sv(); pvpJoin(); }; $("pvLocal").onclick = () => { sv(); start("pvp"); };
   show("pvp");
 }
 function pvpHost(){
@@ -1458,9 +1507,13 @@ function pvpJoin(msg = ""){
 }
 function pvpSelect(){
   const cards = Object.entries(PVP_HEROES).map(([k, h]) =>
-    `<button class="card ${NET.myHero === k ? "boss" : "shop"}" data-h="${k}"${NET.ready ? " disabled" : ""}><span class="ci">${heroFig(h.gif, h.icon)}</span><b>${h.name}</b><small>${h.desc}</small></button>`).join("");
+    `<button class="card ${NET.myHero === k ? "boss" : "shop"}" data-h="${k}"${NET.ready ? " disabled" : ""}><span class="ci">${heroFig(h.gif, h.icon)}</span><b>${h.name}</b>
+      <span class="stat"><em>HP ${h.max}</em><i style="width:${h.max/130*100}%"></i></span>
+      <span class="stat"><em>DMG ×${h.dm}</em><i style="width:${h.dm/1.3*100}%"></i></span>
+      <span class="items">${h.inv.map(x => sprite(POWERS[x].icon)).join("")}</span>
+      <small>${h.perk}</small></button>`).join("");
   const you = NET.ready ? `You: ${PVP_HEROES[NET.myHero].name} ✓ ready` : NET.myHero ? `You: ${PVP_HEROES[NET.myHero].name}` : "You: choosing…";
-  const opp = NET.oppReady ? `Rival: ${PVP_HEROES[NET.oppHero].name} ✓ ready` : "Rival: choosing…";
+  const opp = NET.oppReady ? `${esc(NET.oppName || "Rival")}: ${PVP_HEROES[NET.oppHero].name} ✓ ready` : "Rival: choosing…";
   $("pvpBox").innerHTML = `<h2>Choose your character</h2><div class="choices cards">${cards}</div>
     <div class="pst"><span>${you}</span><span>${opp}</span></div>
     <button id="pvReady"${NET.myHero && !NET.ready ? "" : " disabled"}>${NET.ready ? "Waiting for your rival…" : "Ready!"}</button>`;
@@ -1468,7 +1521,7 @@ function pvpSelect(){
     const c = e.target.closest("[data-h]");
     if(c && !NET.ready){ NET.myHero = c.dataset.h; return pvpSelect(); }
     if(e.target.closest("#pvReady") && NET.myHero && !NET.ready){
-      NET.ready = true; NET.send({t:"hero", k:NET.myHero, ready:true}); pvpSelect();
+      NET.ready = true; NET.send({t:"hero", k:NET.myHero, ready:true, name:PN.a}); pvpSelect();
       if(NET.host && NET.oppReady) pvpHostStart();
     }
   };
@@ -1618,7 +1671,7 @@ document.addEventListener("keydown", e => {
 });
 
 // ---------- 6. Glory and the Training Hall (kept between runs) ----------
-let META = {glory:0, rank:0, pack:[], up:{hp:0, time:0, gold:0, dmg:0}};
+let META = {glory:0, rank:0, bestLevel:0, pack:[], up:{hp:0, time:0, gold:0, dmg:0}};
 try{ META = Object.assign(META, JSON.parse(localStorage.getItem("keystrikeMeta") || "{}")); }catch(e){}
 if(!Array.isArray(META.pack)) META.pack = [];
 if(!META.rank) META.rank = 0;
@@ -1632,58 +1685,83 @@ const UPG = [
 const SUPPLIES = [{k:"heal", cost:10},{k:"shield", cost:12},{k:"bomb", cost:12},{k:"freeze", cost:10}];
 const allMaxed = () => UPG.every(u => (META.up[u.k] || 0) >= 5);
 const rankCost = () => 100 + 40 * (META.rank || 0);
+const MILESTONES = {5:3, 10:6, 15:10, 20:15};                      // Glory for reaching level N (endless)
+const milestoneGlory = lv => lv % 5 ? 0 : (MILESTONES[lv] ?? 15);  // every 5 levels after 20: +15
+const PERK_COST = [10, 15, 25, 35, 50];                            // Glory for level 1..5
+const perkCost = lv => PERK_COST[lv] ?? 50;
+const RANK_NAMES = ["Recruit","Squire","Knight","Champion","Warlord","Legend"];
+const rankName = r => RANK_NAMES[Math.min(r, RANK_NAMES.length - 1)];
+const rankBonusText = r => `+${5*r} max HP, +${2*r}% damage, +${2*r}% time, +${5*r} gold`;
+function nextGoal(){
+  const g = META.glory, U = META.up;
+  const opts = UPG.filter(u => (U[u.k] || 0) < 5).map(u => ({name:u.name, cost:perkCost(U[u.k] || 0)}));
+  if(allMaxed()) opts.push({name:"Mastery rank " + ((META.rank || 0) + 1), cost:rankCost()});
+  if(!opts.length) return "";
+  const o = opts.sort((a, b) => a.cost - b.cost)[0];
+  return g >= o.cost ? `You can afford ${o.name} (${o.cost} Glory).` : `Next goal: ${o.name} for ${o.cost} Glory (${o.cost - g} more).`;
+}
 const UPFMT = {hp:v => `+${10*v} max HP`, time:v => `+${3*v}% time`, gold:v => `+${10*v} start gold`, dmg:v => `+${3*v}% damage`};
-function hall(msg = ""){
+function hall(msg = "", flash = ""){
   const rk = META.rank || 0, U = META.up, g = META.glory, maxed = allMaxed(), nMax = UPG.filter(u => (U[u.k] || 0) >= 5).length;
   const bonus = `❤️ +${10*(U.hp || 0) + 5*rk} HP &nbsp; ⏱️ +${3*(U.time || 0) + 2*rk}% time &nbsp; 🪙 +${10*(U.gold || 0) + 5*rk} gold &nbsp; ⚔️ +${3*(U.dmg || 0) + 2*rk}% damage`;
-  const perks = UPG.map(u => { const lv = U[u.k] || 0, done = lv >= 5, cost = 15*(lv + 1), ok = g >= cost;
+  const perks = UPG.map(u => { const lv = U[u.k] || 0, done = lv >= 5, cost = perkCost(lv), ok = g >= cost;
     const pips = [0,1,2,3,4].map(i => `<i class="pip${i < lv ? " on" : ""}"></i>`).join("");
-    const eff = done ? `${UPFMT[u.k](lv)} (max)` : `${UPFMT[u.k](lv)} → ${UPFMT[u.k](lv + 1)}`;
-    const foot = done ? "Maxed" : ok ? `${cost} Glory` : `${cost} Glory · need ${cost - g} more`;
-    return `<button class="card ${done ? "sold" : ok ? "shop afford" : "shop poor"}" data-k="${u.k}"><span class="ci">${sprite(u.icon)}</span><b>${u.name}</b><span class="pips">${pips}</span><small>${eff}</small><small class="cost">${foot}</small></button>`; }).join("");
+    const foot = done ? "Maxed" : ok ? `Buy: ${cost} Glory` : `${cost} Glory · need ${cost - g} more`;
+    return `<button class="card ${done ? "sold" : ok ? "shop afford" : "shop poor"}" data-k="${u.k}"><span class="ci">${sprite(u.icon)}</span><b>${u.name}</b>
+      <span class="lvl">Level ${lv} / 5</span><span class="pips">${pips}</span>
+      <small>Lv ${lv}: ${UPFMT[u.k](lv)}</small>${done ? "" : `<small class="nxt">→ Lv ${lv + 1}: ${UPFMT[u.k](lv + 1)}</small>`}
+      <small class="cost">${foot}</small></button>`; }).join("");
   const full = META.pack.length >= 2;
-  const slots = [0, 1].map(i => META.pack[i] ? `<span class="slot full" data-u="${i}" title="Click to unpack and get your Glory back">${sprite(POWERS[META.pack[i]].icon)}</span>` : `<span class="slot"></span>`).join("");
+  const slots = [0, 1].map(i => { const k = META.pack[i];
+    return k ? `<span class="slot full" data-u="${i}" title="Click to unpack and get your Glory back">${sprite(POWERS[k].icon)}<span><b>${POWERS[k].name}</b><small>click to unpack</small></span></span>`
+             : `<span class="slot"><small>Empty slot ${i + 1}</small></span>`; }).join("");
   const sup = SUPPLIES.map(x => { const ok = g >= x.cost;
-    return `<button class="card ${full ? "sold" : ok ? "shop afford" : "shop poor"}" data-s="${x.k}"><span class="ci">${sprite(POWERS[x.k].icon)}</span><b>${POWERS[x.k].name}</b><small class="cost">${full ? "Slots full" : ok ? x.cost + " Glory" : x.cost + " Glory · need " + (x.cost - g) + " more"}</small></button>`; }).join("");
+    return `<button class="card ${full ? "sold" : ok ? "shop afford" : "shop poor"}" data-s="${x.k}"><span class="ci">${sprite(POWERS[x.k].icon)}</span><b>${POWERS[x.k].name}</b><small class="cost">${full ? "Slots full" : ok ? "Pack: " + x.cost + " Glory" : x.cost + " Glory · need " + (x.cost - g) + " more"}</small></button>`; }).join("");
   const rc = rankCost();
   const mastery = maxed
-    ? `<div class="mrow"><div class="mtxt"><b>Rank ${rk}</b> · permanent: +5 max HP, +2% damage, +2% time and +5 gold per rank. It never runs out.</div>
-       <button class="card ${g >= rc ? "boss afford" : "boss poor"}" data-m="1"><b>Rank ${rk} → ${rk + 1}</b><small class="cost">${g >= rc ? rc + " Glory" : rc + " Glory · need " + (rc - g) + " more"}</small></button></div>`
+    ? `<div class="mrow"><div class="mtxt"><b>${rankName(rk)} · Rank ${rk}</b><br>Now: ${rankBonusText(rk)}<br>Rank ${rk + 1} (${rankName(rk + 1)}): ${rankBonusText(rk + 1)}<br><small>Each rank adds +5 max HP, +2% damage, +2% time, +5 gold. Permanent, never runs out.</small></div>
+       <button class="card ${g >= rc ? "boss afford" : "boss poor"}" data-m="1"><b>Rank ${rk} → ${rk + 1}</b><small class="cost">${g >= rc ? "Ascend: " + rc + " Glory" : rc + " Glory · need " + (rc - g) + " more"}</small></button></div>`
     : `<div class="mrow"><div class="mtxt"><b>Locked</b> · max every perk to unlock Mastery ranks: permanent upgrades that never run out.<div class="mbarx"><i style="width:${nMax*25}%"></i></div><small>${nMax} of 4 perks maxed</small></div></div>`;
   $("hallBox").innerHTML = `<h2>Training Hall</h2>
-    <div class="hhead"><span class="gl">${sprite("🏆")} <b>${g}</b> Glory</span><span class="rk">Mastery rank ${rk}</span></div>
+    <div class="hhead"><span class="gl">${sprite("🏆")} <b>${g}</b> Glory</span><span class="rk">${rankName(rk)} · Mastery ${rk}</span></div>
     <p class="hmsg${msg ? " flash" : ""}">${msg || "Finish runs to earn more Glory."}</p>
+    <p class="goal">${nextGoal()}</p>
     <div class="hb"><b>Your bonuses:</b> ${bonus}</div>
     <div class="hsec">Perks <small>permanent upgrades, up to level 5</small></div><div class="choices cards">${perks}</div>
-    <div class="hsec">Supplies <small>start your next solo run with them (click a packed slot to unpack it)</small></div>
-    <div class="slotrow"><span>Packed:</span>${slots}</div><div class="choices cards">${sup}</div>
+    <div class="hsec">Supplies <small>start your next solo run with them</small></div>
+    <div class="slotrow">${slots}</div><div class="choices cards">${sup}</div>
     <div class="hsec">Mastery <small>for the true veterans</small></div>${mastery}`;
+  if(flash){ const el = $("hallBox").querySelector(flash); if(el) el.classList.add("bought"); }
   $("hallBox").onclick = e => {
     const u = e.target.closest("[data-u]");
     if(u){ const i = +u.dataset.u, k = META.pack[i]; if(!k) return;
       META.glory += SUPPLIES.find(q => q.k === k).cost; META.pack.splice(i, 1); saveMeta(); return hall("Unpacked " + POWERS[k].name + ". Glory refunded."); }
     const b = e.target.closest("button"); if(!b) return;
     if(b.dataset.k){
-      const k = b.dataset.k, lv = META.up[k] || 0, cost = 15 * (lv + 1);
+      const k = b.dataset.k, lv = META.up[k] || 0, cost = perkCost(lv), up = UPG.find(x => x.k === k);
       if(lv >= 5) return hall("Already maxed.");
       if(META.glory < cost) return hall("Not enough Glory.");
-      META.glory -= cost; META.up[k] = lv + 1; saveMeta(); return hall("Upgraded!");
+      META.glory -= cost; META.up[k] = lv + 1; saveMeta();
+      return hall(`${up.name} is now level ${lv + 1}: ${UPFMT[k](lv + 1)} (−${cost} Glory)`, `[data-k="${k}"]`);
     }
     if(b.dataset.s){
       const x = SUPPLIES.find(q => q.k === b.dataset.s);
       if(META.pack.length >= 2) return hall("Both supply slots are full. They are used up when your next run starts.");
       if(META.glory < x.cost) return hall("Not enough Glory.");
-      META.glory -= x.cost; META.pack.push(x.k); saveMeta(); return hall("Packed " + POWERS[x.k].name + "!");
+      META.glory -= x.cost; META.pack.push(x.k); saveMeta();
+      return hall(`Packed ${POWERS[x.k].name} (−${x.cost} Glory)`, `.slot[data-u="${META.pack.length - 1}"]`);
     }
     if(b.dataset.m){
       if(!allMaxed()) return hall("Max every perk first.");
       if(META.glory < rankCost()) return hall("Not enough Glory.");
-      META.glory -= rankCost(); META.rank = (META.rank || 0) + 1; saveMeta(); hall("Mastery rank " + META.rank + "!");
+      META.glory -= rankCost(); META.rank = (META.rank || 0) + 1; saveMeta();
+      hall(`🏆 RANK UP! ${rankName(META.rank)} · Rank ${META.rank}: ${rankBonusText(META.rank)}`, ".hhead");
     }
   };
   show("hall");
 }
 $("bHow").onclick = () => howto(0);
+$("bl").textContent = META.bestLevel || 0;
 $("bHall").onclick = () => hall();
 try{ if(!localStorage.getItem("keystrikeSeen")) howto(); }catch(e){}
 
@@ -1692,4 +1770,34 @@ if(typeof Image !== "undefined"){
   const probe = new Image();
   probe.onload = () => document.documentElement.classList.add("hasShieldGif");
   probe.src = encodeURI(PATHS.enemy + "dark castle/shield.gif");
+}
+
+// ---------- PvP balance tester: run pvpBalance() in the browser console ----------
+function pvpBalance(n = 20000){
+  const keys = Object.keys(PVP_HEROES), rows = [];
+  const duel = (ka, kb) => {
+    const P = [ka, kb].map(k => { const h = PVP_HEROES[k]; return {h, hp:h.max, shield:h.inv.includes("shield"), bomb:h.inv.includes("bomb"), heal:h.inv.includes("heal"), streak:0, fury:0}; });
+    while(P[0].hp > 0 && P[1].hp > 0){
+      const w = Math.random() < .5 ? 0 : 1, a = P[w], d = P[1-w], ratio = .15 + Math.random()*.7;
+      let dmg = Math.round(Math.round(8 + 14*ratio) * a.h.dm);
+      if(a.bomb){ dmg *= 2; a.bomb = false; }
+      if(a.fury > 0){ dmg *= 2; a.fury--; }
+      if(ratio >= .5) dmg = Math.round(dmg * a.h.perf);
+      a.streak++; d.streak = 0; if(a.streak % a.h.furyAt === 0) a.fury = 2;
+      if(d.shield) d.shield = false; else d.hp -= Math.max(1, Math.round(dmg * d.h.dr));
+      if(d.heal && d.hp > 0 && d.hp < 45){ d.hp = Math.min(d.h.max, d.hp + 25); d.heal = false; }
+    }
+    return P[0].hp > 0 ? 0 : 1;
+  };
+  for(let i = 0; i < keys.length; i++) for(let j = i + 1; j < keys.length; j++){
+    let w = 0; for(let g = 0; g < n; g++) if(duel(keys[i], keys[j]) === 0) w++;
+    rows.push({matchup:`${keys[i]} vs ${keys[j]}`, [keys[i] + " wins %"]:+(w/n*100).toFixed(1), [keys[j] + " wins %"]:+(100 - w/n*100).toFixed(1)});
+  }
+  console.table(rows);
+}
+
+
+function pvpAnnounce(){
+  if(G.round === 1) bigPop(`${G.p[0].name} VS ${G.p[1].name}`, "gold vs");
+  else if(G.round === 16) bigPop("SUDDEN DEATH!", "red");
 }
